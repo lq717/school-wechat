@@ -1,0 +1,12 @@
+{
+  "navigationBarTitleText": "扫码签到",
+  "navigationBarBackgroundColor": "#2468e8",
+  "navigationBarTextStyle": "white",
+  "usingComponents": {
+    "t-button": "tdesign-miniprogram/button/button",
+    "t-icon": "tdesign-miniprogram/icon/icon",
+    "t-input": "tdesign-miniprogram/input/input",
+    "t-dialog": "tdesign-miniprogram/dialog/dialog",
+    "impersonation-banner": "/components/impersonation-banner/impersonation-banner"
+  }
+}

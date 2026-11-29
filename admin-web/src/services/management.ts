@@ -1,0 +1,21 @@
+import { callCloud } from './cloud-client'
+import type { AccountPage, ReportRevision, ReportRevisionInput, ManagementReadService, PageQuery } from '../../../shared/administration'
+import type { ResultBatch } from './admin'
+export interface Round { id:string; name:string; academicYear:string }
+type ReadResult<K extends keyof ManagementReadService> = Awaited<ReturnType<ManagementReadService[K]>>
+export const managementService = {
+  getOverview: () => callCloud<ReadResult<'getOverview'>>('admin','getOverview'),
+  getStudentPage: (query:PageQuery & {college?:string}) => callCloud<ReadResult<'getStudentPage'>>('admin','getStudentPage',[query]),
+  getSessionPage: (query:PageQuery & {state?:string;date?:string}) => callCloud<ReadResult<'getSessionPage'>>('admin','getSessionPage',[query]),
+  getResultBatchPage: (query:PageQuery & {published?:boolean}) => callCloud<ReadResult<'getResultBatchPage'>>('admin','getResultBatchPage',[query]),
+  getResultBatch: (id:string) => callCloud<ResultBatch>('admin','getResultBatch',[id]),
+  getRounds: () => callCloud<Round[]>('admin','getRounds'),
+  createRound: (input:{name:string;academicYear:string}) => callCloud<Round>('admin','createRound',[input]),
+  getAccounts: (query:{page:number;pageSize:number;search?:string}) => callCloud<AccountPage>('auth','getAccounts',[query]),
+  provisionAccount: (input:{username:string;password:string;studentId?:string;role?:string}) => callCloud('auth','provisionAccount',[input]),
+  linkAccount: (accountId:string,uid:string,version:number) => callCloud('auth','linkAccount',[{accountId,uid,version}]),
+  resetPassword: (id:string,password:string) => callCloud('auth','resetPassword',[id,password]),
+  setDisabled: (id:string,disabled:boolean,version:number) => callCloud('auth','setAccountDisabled',[id,disabled,version]),
+  reviseReport: (input:ReportRevisionInput) => callCloud<ResultBatch>('admin','reviseReport',[input]),
+  getRevisions: (id:string) => callCloud<ReportRevision[]>('admin','getReportRevisions',[id]),
+}

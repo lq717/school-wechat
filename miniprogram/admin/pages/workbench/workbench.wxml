@@ -1,0 +1,97 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="admin-page">
+  <view class="admin-hero">
+    <view class="hero-caption">校园体育 · 现场管理</view>
+    <view class="hero-title">现场工作台</view>
+    <view class="hero-desc">
+      {{today}}
+      <text class="hero-switch" bind:tap="switchIdentity">切换身份 ›</text>
+    </view>
+  </view>
+  <view class="admin-content">
+    <page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
+      <view class="stats">
+        <view>
+          <text>{{counts.booked}}</text>
+          <view>今日预约</view>
+        </view>
+        <view>
+          <text>{{counts.checkedIn}}</text>
+          <view>累计签到</view>
+        </view>
+      </view>
+      <view class="scan-entry" bind:tap="scan">
+        <view class="scan-icon">
+          <t-icon name="scan" size="60rpx" color="#2468e8" />
+        </view>
+        <view>
+          <view class="admin-title">扫码核验</view>
+          <view class="admin-caption">扫描学生预约码，核对后签到</view>
+        </view>
+        <t-icon name="chevron-right" color="#9eabc0" />
+      </view>
+      <view class="workbench-sessions">
+        <view class="admin-section-heading">
+          <view class="admin-heading-copy">
+            <view class="admin-heading-title">场次与签到统计</view>
+            <text class="admin-heading-date">{{today}}</text>
+          </view>
+          <view class="admin-refresh">
+            <t-button
+              size="small"
+              variant="text"
+              theme="primary"
+              custom-style="margin:0;padding:0;--td-button-primary-text-disabled-color:var(--td-brand-color);"
+              disabled="{{refreshing}}"
+              bind:tap="refresh"
+            >
+              <view class="refresh-button-content"><view class="refresh-button-icon {{refreshing ? 'refresh-button-icon--spinning' : ''}}"><t-icon name="refresh" size="32rpx" /></view><text>刷新</text></view>
+            </t-button>
+          </view>
+        </view>
+        <view class="admin-error" wx:if="{{refreshError}}">更新失败，请点击刷新重试</view>
+        <view class="admin-card" wx:for="{{sessions}}" wx:key="id">
+          <view class="admin-row">
+            <view class="admin-title">{{item.title}}</view>
+            <text class="badge">{{item.stateText}}</text>
+          </view>
+          <view class="admin-caption">
+            {{item.date}}　{{item.startTime}}–{{item.endTime}}
+          </view>
+          <view class="admin-caption">{{item.location}}</view>
+          <view class="count-line">
+            <view>
+              预约
+              <text>{{item.booked}}/{{item.capacity}}</text>
+            </view>
+            <view>
+              累计签到
+              <text>{{item.checkedIn}}</text>
+            </view>
+          </view>
+          <view class="admin-actions">
+            <t-button
+              theme="primary"
+              variant="outline"
+              size="small"
+              data-id="{{item.id}}"
+              bind:tap="bookings"
+            >
+              查看预约名单
+            </t-button>
+          </view>
+        </view>
+        <view wx:if="{{total>pageSize}}" class="admin-row"><t-button size="small" disabled="{{loading || refreshing || page<=1}}" bind:tap="previous">上一页</t-button><text>第 {{page}} 页 · 共 {{total}} 场</text><t-button size="small" disabled="{{loading || refreshing || page*pageSize>=total}}" bind:tap="next">下一页</t-button></view><t-empty wx:if="{{!sessions.length}}" description="暂无待进行的场次" />
+      </view>
+      <view class="compact-list">
+        <t-cell
+          title="全部预约名单"
+          left-icon="user"
+          arrow
+          bind:click="bookings"
+        />
+      </view>
+    </page-state>
+  </view>
+  <view class="admin-footnote">签到仅记录到场，不推断退场或完测</view>
+</view>

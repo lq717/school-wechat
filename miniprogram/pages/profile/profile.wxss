@@ -1,0 +1,6 @@
+.profile-page { padding-bottom: calc(140rpx + env(safe-area-inset-bottom)); }
+.contact-menu { margin: 24rpx; }
+.profile-header { background: #175348; color: #fff; padding: 40rpx 36rpx 76rpx; } .profile-caption { font-size: 24rpx; color: #b3d6cc; letter-spacing: 2rpx; }
+.profile-user { display: flex; align-items: center; gap: 24rpx; margin-top: 32rpx; } .profile-name { flex: 1; } .profile-name view { font-size: 40rpx; font-weight: 600; margin-bottom: 12rpx; } .profile-name text { font-size: 26rpx; color: #c0dcd3; } .profile-school { margin-top: 28rpx; font-size: 24rpx; color: #d2e6df; }
+.profile-content { padding: 0 24rpx; margin-top: -36rpx; position: relative; } .quick-grid { padding: 32rpx 0; background: #fff; border-radius: 16rpx; display: flex; margin-bottom: 24rpx; } .quick-grid > view { flex: 1; display: flex; align-items: center; gap: 16rpx; flex-direction: column; font-size: 26rpx; } .profile-bottom { text-align: center; font-size: 24rpx; color: #879590; margin-top: 52rpx; }
+

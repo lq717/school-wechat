@@ -1,0 +1,332 @@
+<script setup lang="ts">
+import RefreshButton from '../components/RefreshButton.vue'
+import { onDeactivated } from 'vue'
+onDeactivated(() => {
+  drawer.value = false
+  change.value = null
+})
+defineOptions({ name: 'SessionsPage' })
+import { computed, onActivated, reactive, ref } from 'vue'
+import { AddIcon } from 'tdesign-icons-vue-next'
+import { managementService } from '../services/management'
+import { adminService } from '../services/admin'
+import type {
+  AdminSession,
+  SessionInput,
+  SessionState,
+} from '../services/admin'
+import { stateText } from '../../../miniprogram/admin/labels'
+import { toDateKey } from '../../../miniprogram/utils/booking-view'
+import { useResource, useMutation } from '../composables/resource'
+import ResourceError from '../components/ResourceError.vue'
+
+defineEmits<{ navigate: [value: string] }>()
+const current=ref(1)
+const {data,loading,error,refresh}=useResource(()=>managementService.getSessionPage({page:current.value,pageSize:20,search:search.value,...(state.value==='all'?{}:{state:state.value}),...(date.value?{date:date.value}:{})}),{items:[] as AdminSession[],total:0})
+const {data:rounds,error:roundError,refresh:refreshRounds}=useResource(()=>managementService.getRounds(),[] as import('../services/management').Round[])
+const roundVisible=ref(false),roundForm=reactive({name:'',academicYear:''})
+async function createRound(){if(await run(()=>managementService.createRound(roundForm))){roundVisible.value=false;await refreshRounds()}}
+const { busy, actionError, run } = useMutation()
+const search = ref(''),
+  state = ref('all'),
+  date = ref(''),
+  drawer = ref(false),
+  editing = ref<AdminSession | null>(null),
+  change = ref<{ session: AdminSession; state: SessionState } | null>(null)
+function initial(): SessionInput {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  const date = toDateKey(d.getTime())
+  return {
+    roundId: rounds.value.length===1?rounds.value[0]!.id:'',
+    cancelUntil:date+' 13:00',
+    title: '',
+    date,
+    startTime: '14:00',
+    endTime: '16:00',
+    location: '',
+    capacity: 30,
+    state: 'open',
+    bookingDeadline: date + ' 13:00',
+    checkInDeadline: date + ' 14:30',
+  }
+}
+const form = reactive(initial())
+const filtered=computed(()=>data.value.items)
+const pagination=computed(()=>({current:current.value,pageSize:20,total:data.value.total,showPageSize:false}))
+function changePage(value:{current:number}){current.value=value.current;void refresh()}
+const columns = [
+  { colKey: 'title', title: '场次名称', width: 220 },
+  { colKey: 'date', title: '日期 / 时段', width: 200 },
+  { colKey: 'location', title: '测试地点', width: 200 },
+  { colKey: 'capacity', title: '预约 / 容量', width: 115 },
+  { colKey: 'progress', title: '签到人数', width: 140 },
+  { colKey: 'state', title: '开放状态', width: 100 },
+  { colKey: 'actions', title: '操作', width: 195, fixed: 'right' as const },
+]
+function open(session?: AdminSession) {
+  editing.value = session || null
+  Object.assign(
+    form,
+    session
+      ? {
+          ...session,
+          bookingDeadline: session.bookingDeadline.replace('T', ' '),
+          cancelUntil: session.cancelUntil?.replace('T',' ') || session.bookingDeadline.replace('T',' '),
+          checkInDeadline: session.checkInDeadline.replace('T', ' '),
+        }
+      : initial(),
+  )
+  actionError.value = ''
+  drawer.value = true
+}
+async function save() {
+  if (
+    await run(() =>
+      adminService.saveSession(
+        {
+          ...form,
+          bookingDeadline: form.bookingDeadline.replace(' ', 'T'),
+          cancelUntil: form.cancelUntil?.replace(' ','T'),
+          checkInDeadline: form.date + 'T' + form.endTime,
+        },
+        editing.value?.id,
+        editing.value?.version,
+      ),
+    )
+  ) {
+    drawer.value = false
+    await refresh()
+  }
+}
+function ask(session: AdminSession, next: SessionState) {
+  actionError.value = ''
+  change.value = { session, state: next }
+}
+async function confirmState() {
+  const target = change.value
+  if (!target) return
+  if (
+    await run(() =>
+      adminService.setSessionState(
+        target.session.id,
+        target.state,
+        target.session.version,
+      ),
+    )
+  ) {
+    change.value = null
+    await refresh()
+  }
+}
+function closeDrawer() {
+  if (!busy.value) drawer.value = false
+}
+onActivated(()=>{void refresh();void refreshRounds()})
+</script>
+<template>
+  <div class="page-heading sessions-heading">
+    <div>
+      <h1>场次配置</h1>
+      <p class="subtitle">安排测试时间、地点和容量，统一维护开放状态</p>
+    </div>
+    <div class="heading-actions">
+      <t-button variant="outline" @click="roundVisible=true;actionError=''">新建轮次</t-button>
+      <t-button theme="primary" @click="open()">
+        <template #icon><AddIcon /></template>新建场次
+      </t-button>
+    </div>
+  </div>
+  <ResourceError :error="roundError" @retry="refreshRounds" /><ResourceError :error="error" @retry="refresh" />
+  <section class="panel">
+    <div class="toolbar">
+      <t-input
+        v-model="search"
+        placeholder="搜索场次名称、地点"
+        clearable
+        @change="current = 1; refresh()"
+      /><t-date-picker
+        v-model="date"
+        placeholder="选择测试日期"
+        clearable
+        @change="current = 1; refresh()"
+      /><t-select v-model="state" @change="current = 1; refresh()"
+        ><t-option value="all" label="全部状态" /><t-option
+          v-for="(label, value) in stateText"
+          :key="value"
+          :value="value"
+          :label="label" /></t-select
+      ><RefreshButton
+        class="push-right"
+        variant="outline"
+        :loading="loading"
+        @click="refresh"
+        >刷新</RefreshButton
+      >
+    </div>
+    <div class="table-wrap">
+      <t-table
+        row-key="id"
+        :data="filtered"
+        :columns="columns"
+        :loading="loading"
+        hover
+        :pagination="pagination"
+        @page-change="changePage"
+        ><template #title="{ row }"
+          ><div class="strong">{{ row.title }}</div>
+          <span class="muted">预约时段内扫码入场</span></template
+        ><template #date="{ row }"
+          ><div>{{ row.date }}</div>
+          <span class="muted"
+            >{{ row.startTime }}–{{ row.endTime }}</span
+          ></template
+        ><template #capacity="{ row }"
+          ><span class="primary">{{ row.booked }}</span> /
+          {{ row.capacity }}</template
+        ><template #progress="{ row }"
+          ><div class="muted">已签到 {{ row.checkedIn }}</div></template
+        ><template #state="{ row }"
+          ><t-tag
+            :theme="
+              row.state === 'open'
+                ? 'primary'
+                : row.state === 'paused'
+                  ? 'warning'
+                  : 'default'
+            "
+            variant="light"
+            >{{ stateText[row.state as SessionState] }}</t-tag
+          ></template
+        ><template #actions="{ row }"
+          ><div class="actions">
+            <t-button variant="text" theme="primary" @click="open(row)"
+              >编辑</t-button
+            ><t-button
+              v-if="row.state === 'open'"
+              variant="text"
+              @click="ask(row, 'paused')"
+              >暂停</t-button
+            ><t-button
+              v-else
+              variant="text"
+              theme="primary"
+              @click="ask(row, 'open')"
+              >开放</t-button
+            ><t-button
+              v-if="row.state !== 'closed'"
+              variant="text"
+              theme="danger"
+              @click="ask(row, 'closed')"
+              >关闭</t-button
+            >
+          </div></template
+        ></t-table
+      >
+    </div>
+  </section>
+  <t-drawer
+    :close-btn="true"
+    :visible="drawer"
+    :header="editing ? '编辑测试场次' : '新建测试场次'"
+    size="600px"
+    :footer="false"
+    :close-on-overlay-click="false"
+    @close="closeDrawer"
+    ><t-alert
+      v-if="editing?.booked"
+      theme="info"
+      message="已有学生预约，日期、时段和地点保持锁定；暂停或关闭场次会保留预约。"
+      style="margin-bottom: 24px"
+    /><t-alert
+      v-if="actionError && drawer"
+      theme="error"
+      :message="actionError"
+      style="margin-bottom: 20px"
+    /><t-form label-align="top" @submit="save"
+      ><t-form-item label="测试轮次" required-mark><t-select v-model="form.roundId" :disabled="!!editing" placeholder="请选择测试轮次"><t-option v-for="r in rounds" :key="r.id" :value="r.id" :label="r.name+' · '+r.academicYear"/></t-select></t-form-item><t-form-item label="场次名称" required-mark
+        ><t-input
+          v-model="form.title"
+          :maxlength="50"
+          placeholder="如：秋季体测 · 第二批"
+      /></t-form-item>
+      <div class="form-grid">
+        <t-form-item label="测试日期" required-mark
+          ><t-date-picker
+            v-model="form.date"
+            :disable-date="{ before: toDateKey(Date.now()) }"
+            :disabled="!!editing?.booked" /></t-form-item
+        ><t-form-item label="预约容量" required-mark
+          ><t-input-number
+            v-model="form.capacity"
+            :min="1"
+            :max="1000"
+            :decimal-places="0" /></t-form-item
+        ><t-form-item label="开始时间" required-mark
+          ><t-time-picker
+            v-model="form.startTime"
+            format="HH:mm"
+            :disabled="!!editing?.booked" /></t-form-item
+        ><t-form-item label="结束时间" required-mark
+          ><t-time-picker
+            v-model="form.endTime"
+            format="HH:mm"
+            :disabled="!!editing?.booked"
+        /></t-form-item>
+      </div>
+      <t-form-item label="测试地点" required-mark
+        ><t-input
+          v-model="form.location"
+          :maxlength="80"
+          :disabled="!!editing?.booked" /></t-form-item
+      ><t-form-item label="预约截止" required-mark
+        ><t-date-picker
+          v-model="form.bookingDeadline"
+          enable-time-picker
+          format="YYYY-MM-DD HH:mm" /></t-form-item
+      ><t-form-item label="取消与改约截止"><t-date-picker v-model="form.cancelUntil" enable-time-picker format="YYYY-MM-DD HH:mm"/></t-form-item><t-form-item label="开放状态"
+        ><t-select v-model="form.state"
+          ><t-option
+            v-for="(label, value) in stateText"
+            :key="value"
+            :value="value"
+            :label="label" /></t-select
+      ></t-form-item>
+      <div class="form-actions">
+        <t-button variant="outline" :disabled="busy" @click="closeDrawer"
+          >取消</t-button
+        ><t-button theme="primary" type="submit" :loading="busy"
+          >保存场次</t-button
+        >
+      </div></t-form
+    ></t-drawer
+  >
+  <t-dialog
+    :visible="!!change"
+    :header="change ? '确认' + stateText[change.state] + '场次' : ''"
+    :confirm-loading="busy"
+    :close-on-overlay-click="false"
+    @close="!busy && (change = null)"
+    @confirm="confirmState"
+    ><t-alert
+      v-if="actionError && change"
+      theme="error"
+      :message="actionError"
+    />{{
+      change?.session.title
+    }}。操作后保留已有预约，请及时告知现场工作人员。</t-dialog
+  >
+<t-dialog :visible="roundVisible" header="新建测试轮次" :confirm-loading="busy" :close-on-overlay-click="false" @close="!busy && (roundVisible=false)" @confirm="createRound"><t-alert v-if="roundVisible && actionError" theme="error" :message="actionError"/><t-form label-align="top"><t-form-item label="轮次名称"><t-input v-model="roundForm.name" placeholder="填写轮次名称"/></t-form-item><t-form-item label="学年"><t-input v-model="roundForm.academicYear" placeholder="2026—2027"/></t-form-item></t-form></t-dialog></template>
+
+<style scoped>
+.sessions-heading {
+  flex-wrap: wrap;
+}
+.heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-left: auto;
+}
+</style>

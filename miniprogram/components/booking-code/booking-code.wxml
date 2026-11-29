@@ -1,0 +1,1 @@
+<view class="qr" style="width:{{size}}rpx;height:{{size}}rpx;padding:{{size / 5}}rpx;" aria-role="img" aria-label="预约二维码"><view class="qr-row" wx:for="{{rows}}" wx:key="index" wx:for-item="row"><view wx:for="{{row}}" wx:key="index" wx:for-item="dark" class="qr-cell {{dark ? 'dark' : ''}}" /></view></view>

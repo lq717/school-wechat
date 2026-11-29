@@ -1,0 +1,255 @@
+<script setup lang="ts">
+import RefreshButton from '../components/RefreshButton.vue'
+import { onDeactivated } from 'vue'
+onDeactivated(() => {
+  edit.value = false
+  importDialog.value = false
+})
+defineOptions({ name: 'StudentsPage' })
+import { computed, onActivated, reactive, ref, watch } from 'vue'
+import { DownloadIcon, UploadIcon, EditIcon } from 'tdesign-icons-vue-next'
+import {managementService} from '../services/management'
+import { adminService } from '../services/admin'
+import type { AdminStudent } from '../services/admin'
+import { useResource, useMutation } from '../composables/resource'
+import { downloadCsv, fileFromEvent } from '../utils/files'
+import { parseCsv } from '../../../miniprogram/admin/services/csv'
+import ResourceError from '../components/ResourceError.vue'
+
+defineEmits<{ navigate: [value: string] }>()
+const current=ref(1)
+const {data,loading,error,refresh}=useResource(()=>managementService.getStudentPage({page:current.value,pageSize:20,search:search.value,...(college.value==='all'?{}:{college:college.value})}),{items:[] as AdminStudent[],total:0,colleges:[] as string[]})
+const { busy, actionError, run } = useMutation()
+const search = ref(''),
+  college = ref('all'),
+  selected = ref<Array<string | number>>([]),
+  edit = ref(false),
+  fileInput = ref<HTMLInputElement | null>(null),
+  importDialog = ref(false),
+  incoming = ref(''),
+  filename = ref('')
+const patch = reactive({ college: '', className: '' })
+watch([search, college], () => {
+  selected.value = []
+  current.value=1
+  void refresh()
+})
+const colleges=computed(()=>data.value.colleges)
+const list=computed(()=>data.value.items)
+const preview = computed(() => {
+  try {
+    return parseCsv(incoming.value)
+      .slice(1)
+      .map((row, i) => ({
+        id: i,
+        studentNo: row[0],
+        name: row[1],
+        sex: row[2],
+        year: row[3],
+        college: row[4],
+        className: row[5],
+      }))
+  } catch {
+    return []
+  }
+})
+const pagination=computed(()=>({current:current.value,pageSize:20,total:data.value.total,showPageSize:false}))
+function changePage(value:{current:number}){current.value=value.current;selected.value=[];void refresh()}
+const columns = [
+  { colKey: 'row-select', type: 'multiple' as const, width: 46 },
+  { colKey: 'studentNo', title: '学号', width: 145 },
+  { colKey: 'name', title: '姓名', width: 110 },
+  { colKey: 'sex', title: '性别', width: 70 },
+  { colKey: 'collegeYear', title: '大学年级', width: 100 },
+  { colKey: 'college', title: '学院', width: 180 },
+  { colKey: 'className', title: '班级', width: 220 },
+]
+const previewColumns = [
+  { colKey: 'studentNo', title: '学号' },
+  { colKey: 'name', title: '姓名' },
+  { colKey: 'sex', title: '性别' },
+  { colKey: 'year', title: '年级' },
+  { colKey: 'college', title: '学院' },
+  { colKey: 'className', title: '班级' },
+]
+function changeSelection(value: Array<string | number>) {
+  selected.value = value
+}
+async function exportRows() {
+ await run(async()=>{
+ const all:AdminStudent[]=[]
+ for(let page=1;;page++){const result=await managementService.getStudentPage({page,pageSize:100,search:search.value,...(college.value==='all'?{}:{college:college.value})});all.push(...result.items);if(all.length>=result.total||!result.items.length)break}
+  downloadCsv('学生名单', [
+    ['学号', '姓名', '性别', '年级', '学院', '班级'],
+    ...all.map((item) => [
+      item.studentNo,
+      item.name,
+      item.sex === 'male' ? '男' : '女',
+      item.collegeYear,
+      item.college,
+      item.className,
+    ]),
+  ])
+ })
+}
+function template() {
+  downloadCsv('学生名单模板', [
+    ['学号', '姓名', '性别', '年级', '学院', '班级'],
+  ])
+}
+function openEdit() {
+  patch.college = ''
+  patch.className = ''
+  actionError.value = ''
+  edit.value = true
+}
+async function save() {
+  if (
+    await run(() =>
+      adminService.updateStudents(selected.value.map(String), { ...patch }),
+    )
+  ) {
+    edit.value = false
+    selected.value = []
+    await refresh()
+  }
+}
+async function choose(event: Event) {
+  await run(async () => {
+    const file = await fileFromEvent(event)
+    if (file) {
+      parseCsv(file.csv)
+      incoming.value = file.csv
+      filename.value = file.name
+      importDialog.value = true
+    }
+  })
+}
+async function confirmImport() {
+  if (await run(() => adminService.importStudents(incoming.value))) {
+    importDialog.value = false
+    incoming.value = ''
+    await refresh()
+  }
+}
+onActivated(refresh)
+</script>
+<template>
+  <div class="page-heading">
+    <div>
+      <h1>学生名单</h1>
+      <p class="subtitle">维护学生档案，导入名单并批量调整学院、班级</p>
+    </div>
+    <div class="actions">
+      <t-button variant="outline" @click="template">下载模板</t-button
+      ><t-button theme="primary" :loading="busy" @click="fileInput?.click()"
+        ><template #icon><UploadIcon /></template>导入学生名单</t-button
+      ><input
+        ref="fileInput"
+        class="file-input"
+        type="file"
+        accept=".csv,.xlsx"
+        @change="choose"
+      />
+    </div>
+  </div>
+  <ResourceError :error="error" @retry="refresh" /><t-alert
+    v-if="actionError && !edit && !importDialog"
+    theme="error"
+    class="error-box"
+    :message="actionError"
+  />
+  <section class="panel">
+    <div class="toolbar">
+      <t-input
+        v-model="search"
+        clearable
+        placeholder="搜索学号、姓名或班级"
+        @change="current = 1"
+      /><t-select v-model="college" @change="current = 1"
+        ><t-option value="all" label="全部学院" /><t-option
+          v-for="name in colleges"
+          :key="name"
+          :value="name"
+          :label="name" /></t-select
+      ><RefreshButton variant="outline" :loading="loading" @click="refresh"
+        >刷新</RefreshButton
+      ><t-button class="push-right" variant="outline" @click="exportRows"
+        ><template #icon><DownloadIcon /></template>导出当前名单</t-button
+      >
+    </div>
+    <div class="table-toolbar">
+      <span>共 {{ list.length }} 人 · 已选择 {{ selected.length }} 人</span
+      ><t-button
+        theme="primary"
+        variant="text"
+        :disabled="!selected.length"
+        @click="openEdit"
+        ><template #icon><EditIcon /></template>批量修改学院 / 班级</t-button
+      >
+    </div>
+    <div class="table-wrap">
+      <t-table
+        row-key="id"
+        :data="list"
+        :columns="columns"
+        :selected-row-keys="selected"
+        :loading="loading"
+        hover
+        :pagination="pagination"
+        @select-change="changeSelection"
+        @page-change="changePage"
+        ><template #sex="{ row }">{{
+          row.sex === 'male' ? '男' : '女'
+        }}</template
+        ><template #collegeYear="{ row }"
+          >大{{ ['一', '二', '三', '四'][row.collegeYear - 1] }}</template
+        ></t-table
+      >
+    </div>
+  </section>
+  <t-dialog
+    :visible="edit"
+    header="批量修改学生信息"
+    :confirm-loading="busy"
+    :close-on-overlay-click="false"
+    @close="!busy && (edit = false)"
+    @confirm="save"
+    ><t-alert v-if="actionError && edit" theme="error" :message="actionError" />
+    <p class="muted">
+      将更新已选择的
+      {{ selected.length }} 名学生。已生成成绩的测试性别、年级保留原始记录。
+    </p>
+    <t-form label-align="top"
+      ><t-form-item label="学院"
+        ><t-input v-model="patch.college" :maxlength="60" /></t-form-item
+      ><t-form-item label="班级"
+        ><t-input
+          v-model="patch.className"
+          :maxlength="60" /></t-form-item></t-form
+  ></t-dialog>
+  <t-dialog
+    :visible="importDialog"
+    header="核对学生名单"
+    width="900px"
+    :confirm-loading="busy"
+    :close-on-overlay-click="false"
+    confirm-btn="确认导入"
+    @close="!busy && (importDialog = false)"
+    @confirm="confirmImport"
+    ><t-alert
+      v-if="actionError && importDialog"
+      theme="error"
+      :message="actionError" />
+    <p>{{ filename }} · {{ preview.length }} 名学生</p>
+    <p class="muted">
+      仅新增学生，不覆盖已有档案；学号重复或格式错误时整批不导入。大学年级填1—4。
+    </p>
+    <t-table
+      row-key="id"
+      :data="preview"
+      :columns="previewColumns"
+      max-height="360"
+      size="small"
+  /></t-dialog>
+</template>

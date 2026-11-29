@@ -1,0 +1,35 @@
+import type { AppointmentService, ResultService, AdminService } from './frontend'
+import type { MutationResult } from './booking'
+import type { BackendAuthService, TestRound } from './auth'
+import type { AdminContact } from '../miniprogram/models/support'
+import type { AdministrationService, ManagementReadService } from './administration'
+
+// 推导而非复制 Service 的所有方法签名，避免前端修改后契约静默漂移。
+type Methods<T> = {
+  [K in keyof T]: T[K] extends (...args: infer A) => Promise<infer R>
+    ? { args: A; result: R }
+    : never
+}
+export interface ServiceContracts {
+  auth: Methods<BackendAuthService & { getAdminContact(): Promise<AdminContact> }>
+  appointment: Methods<AppointmentService>
+  fitness: Methods<ResultService>
+  admin: Methods<AdminService & AdministrationService & ManagementReadService & {
+    createRound(input: { name: string; academicYear: string }): Promise<TestRound>
+    getRounds(): Promise<TestRound[]>
+    setAdminContact(input: AdminContact): Promise<AdminContact>
+  }>
+  checkin: Pick<Methods<AdminService>, 'findCredential' | 'changeBooking'>
+}
+export type AppointmentCommand =
+  | { action: 'createBooking'; input: { slotId: string; requestId: string } }
+  | { action: 'cancelBooking' | 'abandonBooking'; input: {
+      bookingId: string; requestId: string; expectedVersion?: number
+    } }
+  | { action: 'rescheduleBooking'; input: {
+      bookingId: string; slotId: string; requestId: string; expectedVersion?: number
+    } }
+export interface AppointmentMutationContract {
+  request: AppointmentCommand
+  response: MutationResult
+}

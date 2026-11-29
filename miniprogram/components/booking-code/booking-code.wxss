@@ -1,0 +1,1 @@
+.qr { width: 320rpx; height: 320rpx; padding: 64rpx; background: #fff; display: flex; flex-direction: column; margin: 0 auto; box-sizing: content-box; } .qr-row { display: flex; flex: 1; } .qr-cell { flex: 1; background: #fff; } .dark { background: #111; }

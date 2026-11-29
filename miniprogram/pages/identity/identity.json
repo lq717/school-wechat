@@ -1,0 +1,13 @@
+{
+  "navigationBarTitleText": "学生身份",
+  "usingComponents": {
+    "section-heading": "/components/section-heading/section-heading",
+    "page-state": "/components/page-state/page-state",
+    "t-button": "tdesign-miniprogram/button/button",
+    "t-cell": "tdesign-miniprogram/cell/cell",
+    "t-cell-group": "tdesign-miniprogram/cell-group/cell-group",
+    "t-tag": "tdesign-miniprogram/tag/tag",
+    "t-dialog": "tdesign-miniprogram/dialog/dialog",
+    "impersonation-banner": "/components/impersonation-banner/impersonation-banner"
+  }
+}

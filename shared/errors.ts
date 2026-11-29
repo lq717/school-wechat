@@ -1,0 +1,13 @@
+export const errorCodes = [
+  'INVALID_ARGUMENT', 'UNAUTHENTICATED', 'FORBIDDEN', 'STUDENT_NOT_BOUND',
+  'NOT_FOUND', 'DUPLICATE_BOOKING', 'SESSION_UNAVAILABLE', 'SESSION_FULL',
+  'BOOKING_DEADLINE_PASSED', 'CANCEL_DEADLINE_PASSED', 'BOOKING_STATE_CONFLICT',
+  'VERSION_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'BACKEND_NOT_CONFIGURED',
+  'NOT_IMPLEMENTED', 'INTERNAL_ERROR',
+  'CONFLICT', 'CHECKIN_OUTSIDE_WINDOW', 'IMPORT_EXPIRED', 'ACCOUNT_LOCKED',
+  'AUTH_SERVICE_UNAVAILABLE',
+] as const
+export type ErrorCode = typeof errorCodes[number]
+export type ApiResult<T> =
+  | { success: true; data: T }
+  | { success: false; error: { code: ErrorCode; message: string } }

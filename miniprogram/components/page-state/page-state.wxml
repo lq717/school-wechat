@@ -1,0 +1,13 @@
+<view class="state" wx:if="{{loading}}">
+  <t-loading theme="circular" text="正在加载" />
+</view>
+<view class="state" wx:elif="{{error}}">
+  <t-empty description="{{error}}" />
+  <t-button variant="outline" theme="primary" bind:tap="retry">重新加载</t-button>
+</view>
+<view class="state" wx:elif="{{empty}}">
+  <t-empty description="{{emptyText}}" />
+</view>
+<!-- 保持内容插槽挂载，加载/失败时只隐藏容器，避免刷新反复拆装日历等子组件。 -->
+<view hidden="{{loading || error || empty}}"><slot /></view>
+

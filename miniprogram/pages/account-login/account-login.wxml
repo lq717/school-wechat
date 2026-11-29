@@ -1,0 +1,17 @@
+<view class="access-page">
+  <image class="access-background" src="{{artwork}}" mode="aspectFill" aria-hidden="{{true}}" />
+  <view class="access-content">
+    <view class="account-title">{{roleName}}登录</view>
+    <view class="account-subtitle">欢迎使用校园体测</view>
+    <view class="account-form">
+      <t-input label="账号" placeholder="请输入学校预录账号" value="{{account}}" bind:change="inputAccount" clearable confirm-type="next" maxlength="64" />
+      <t-input label="密码" placeholder="请输入密码" value="{{password}}" bind:change="inputPassword" type="{{passwordVisible ? 'text' : 'password'}}" confirm-type="done" maxlength="128" bind:enter="submit">
+        <view wx:if="{{password.length > 0}}" slot="suffix-icon" class="password-toggle" aria-role="button" aria-label="{{passwordVisible ? '隐藏密码' : '显示密码'}}" catch:tap="togglePassword">
+          <t-icon name="{{passwordVisible ? 'browse' : 'browse-off'}}" size="20" aria-hidden="{{true}}" />
+        </view>
+      </t-input>
+    </view>
+    <view wx:if="{{error}}" style="color:#c93432;margin-bottom:24rpx;">{{error}}</view>
+    <t-button theme="primary" block size="large" shape="round" loading="{{busy}}" bind:tap="submit">登录</t-button>
+  </view>
+</view>

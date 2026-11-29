@@ -1,0 +1,13 @@
+{
+  "navigationBarTitleText": "现场工作台",
+  "navigationBarBackgroundColor": "#2468e8",
+  "navigationBarTextStyle": "white",
+  "usingComponents": {
+    "page-state": "/components/page-state/page-state",
+    "t-button": "tdesign-miniprogram/button/button",
+    "t-icon": "tdesign-miniprogram/icon/icon",
+    "t-empty": "tdesign-miniprogram/empty/empty",
+    "t-cell": "tdesign-miniprogram/cell/cell",
+    "impersonation-banner": "/components/impersonation-banner/impersonation-banner"
+  }
+}

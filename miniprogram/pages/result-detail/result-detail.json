@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "单项成绩",
+  "usingComponents": {
+    "page-state": "/components/page-state/page-state",
+    "score-report": "/components/score-report/score-report",
+    "impersonation-banner": "/components/impersonation-banner/impersonation-banner"
+  }
+}

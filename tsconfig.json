@@ -16,7 +16,9 @@
     "noUnusedParameters": true,
     "strict": true,
     "strictPropertyInitialization": true,
-    "lib": ["ES2020"],
+    "lib": [
+      "ES2020"
+    ],
     "typeRoots": [
       "./typings"
     ]
@@ -25,6 +27,11 @@
     "./**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "cloudfunctions",
+    "shared",
+    ".reference",
+    "admin-web",
+    "node_modules",
+    "miniprogram/miniprogram_npm"
   ]
 }

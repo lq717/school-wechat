@@ -1,0 +1,92 @@
+@import '../../styles/common.wxss';
+.list-heading {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  font-size: 25rpx;
+  color: #6b7c94;
+  margin: 24rpx 0;
+}
+.list-count {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list-scan {
+  flex-shrink: 0;
+  display: flex;
+}
+.list-heading .admin-refresh {
+  margin-left: 0;
+}
+.student-name {
+  font-size: 32rpx;
+  font-weight: 600;
+}
+.student-name text {
+  font-size: 24rpx;
+  color: #8491a3;
+  font-weight: 400;
+  margin-left: 16rpx;
+}
+.attendance-row {
+  background: #fff;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 16rpx;
+  margin-bottom: 20rpx;
+  overflow: hidden;
+  padding: 24rpx;
+}
+.attendance-detail {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  background: #f3f6fb;
+  border: 1rpx solid #e5ebf3;
+  border-radius: 12rpx;
+}
+.detail-toggle {
+  text-align: right;
+  margin-top: 4rpx;
+}
+.pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16rpx;
+  margin-top: 28rpx;
+  font-size: 26rpx;
+  color: #64748b;
+}
+
+.pagination-button {
+  flex: 1;
+  min-width: 0;
+}
+.pagination-label {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-width: 96rpx;
+  text-align: center;
+}
+
+.session-label {
+  flex: 0 0 64rpx;
+  white-space: nowrap;
+}
+.session-note {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  line-height: 48rpx;
+}
+.filter-panel {
+  margin-bottom: 16rpx;
+}
+
+.session-options{padding:24rpx 28rpx calc(24rpx + env(safe-area-inset-bottom));background:#fff}

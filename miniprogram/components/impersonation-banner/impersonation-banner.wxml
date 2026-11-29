@@ -1,0 +1,1 @@
+<view wx:if="{{visible}}" class="return-control"><button disabled="{{busy}}" bind:tap="exit">‹ 返回视图选择</button></view>

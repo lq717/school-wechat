@@ -1,0 +1,30 @@
+{
+  "name": "fitness-cloudfunctions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "check": "node scripts/compile.cjs --check",
+    "build": "node scripts/compile.cjs && node scripts/package.cjs",
+    "test": "node scripts/compile.cjs && node --test tests/*.test.cjs",
+    "migrate": "node scripts/migrate.cjs",
+    "bootstrap": "node scripts/bootstrap.cjs",
+    "cleanup": "node scripts/cleanup.cjs",
+    "deployment:check": "node scripts/deployment-preflight.cjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0",
+    "@types/node": "^26.6.10",
+    "@types/pg": "^8.23.1",
+    "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^4.2.1",
+    "pg": "^8.23.1",
+    "tencentcloud-sdk-nodejs-tcb": "^4.1.351"
+  },
+  "overrides": {
+    "axios": "1.21.1",
+    "uuid": "11.1.1"
+  }
+}

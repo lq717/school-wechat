@@ -1,14 +1,61 @@
 {
   "pages": [
+    "pages/login/login",
+    "pages/account-login/account-login",
     "pages/index/index",
-    "pages/logs/logs"
+    "pages/sessions/sessions",
+    "pages/booking-confirm/booking-confirm",
+    "pages/bookings/bookings",
+    "pages/booking-detail/booking-detail",
+    "pages/results/results",
+    "pages/result-detail/result-detail",
+    "pages/profile/profile",
+    "pages/identity/identity",
+    "pages/guide/guide"
+  ],
+  "subPackages": [
+    {
+      "root": "admin",
+      "pages": [
+        "pages/workbench/workbench",
+        "pages/bookings/bookings",
+        "pages/checkin/checkin",
+        "pages/accounts/accounts"
+      ]
+    }
   ],
   "window": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "Weixin",
-    "navigationBarBackgroundColor": "#ffffff"
+    "navigationBarTitleText": "校园体测",
+    "navigationBarBackgroundColor": "#ffffff",
+    "backgroundColor": "#f4f6f8"
   },
   "style": "v2",
   "componentFramework": "glass-easel",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "tabBar": {
+    "color": "#576779",
+    "selectedColor": "#168676",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/sessions/sessions",
+        "text": "预约"
+      },
+      {
+        "pagePath": "pages/results/results",
+        "text": "成绩"
+      },
+      {
+        "pagePath": "pages/profile/profile",
+        "text": "我的"
+      }
+    ],
+    "custom": true
+  }
 }

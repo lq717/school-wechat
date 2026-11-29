@@ -1,0 +1,8 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="page"><section-heading title="体测须知" description="以下为流程说明，具体安排以学校通知为准。" />
+
+<view class="card"><view class="card-title">01 / 预约与到场</view><view class="muted">预约按入场时段进行，不需要逐个项目预约。同一轮体测仅保留一条有效预约。请携带学生证，按时到达指定地点。</view></view>
+<view class="card"><view class="card-title">02 / 签到与入场</view><view class="muted">由现场工作人员核验身份及凭证，签到后分批入场。预约时段不是全部项目的完测截止时间，请听从现场组织。</view></view>
+<view class="card"><view class="card-title">03 / 取消与改约</view><view class="muted">符合学校规定的时限且尚未开始的预约可申请取消或改约。时段开始后不支持普通改约；已签到后不能自行取消。暂停场次请等待学校调整通知。</view></view>
+<view class="card"><view class="card-title">04 / 成绩查询</view><view class="muted">成绩由学校确认发布后可查，同一学年可能有多个测试批次。缺测、免测、未发布应分别标识，不能当作零分。</view></view>
+<t-button block variant="outline" theme="primary" data-url="{{routes.sessions}}" bind:tap="go">查看预约场次</t-button></view>

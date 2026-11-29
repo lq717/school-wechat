@@ -1,0 +1,5 @@
+.detail-status { display: flex; align-items: center; gap: 24rpx; padding: 16rpx 8rpx 40rpx; } .detail-status-title { font-size: 38rpx; font-weight: 600; margin-bottom: 8rpx; } .detail-time { font-size: 40rpx; color: #168676; font-weight: 600; margin-bottom: 20rpx; } .credential { text-align: center; } .credential-code { font-size: 40rpx; font-weight: 600; letter-spacing: 3rpx; margin: 24rpx 0; overflow-wrap: break-word; }
+
+.code-title { font-size: 32rpx; font-weight: 600; margin-top: 8rpx; } .code-hint { font-size: 24rpx; color: #77868b; margin-top: 12rpx; } .credential-code { font-size: 30rpx; margin-top: 0; }
+
+.code-enlarged { width:660rpx; max-width:90vw; padding:40rpx 24rpx; box-sizing:border-box; text-align:center; background:#fff; border-radius:20rpx; } .freshness { display:flex; justify-content:space-between; align-items:center; font-size:23rpx; color:#6b7c83; margin:12rpx 0; gap:12rpx; } .code-invalid { color:#77858b; display:flex; align-items:center; gap:16rpx; font-size:26rpx; }

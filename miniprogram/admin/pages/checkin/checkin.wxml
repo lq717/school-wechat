@@ -1,0 +1,95 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="admin-page">
+  <view class="admin-hero">
+    <view class="hero-caption">预约凭证核验</view>
+    <view class="hero-title">扫码签到</view>
+    <view class="hero-desc">预约时段内扫码核验，成功后自动签到</view>
+  </view>
+  <view class="admin-content">
+    <view class="admin-card scan-panel">
+      <view class="scan-frame">
+        <t-icon name="scan" size="112rpx" color="#2468e8" />
+      </view>
+      <t-button theme="primary" block disabled="{{busy}}" bind:tap="scan">
+        扫描学生预约码
+      </t-button>
+      <view class="admin-caption">也可输入预约码核验</view>
+      <t-input
+        value="{{credential}}"
+        placeholder="请输入完整预约码"
+        disabled="{{busy}}"
+        bind:change="input"
+        clearable
+      />
+      <view class="manual-action">
+        <t-button
+          theme="primary"
+          variant="outline"
+          block
+          loading="{{busy}}"
+          disabled="{{!credential||busy}}"
+          bind:tap="lookup"
+        >
+          查询预约
+        </t-button>
+      </view>
+    </view>
+    <view class="admin-error" wx:if="{{actionError}}">
+      {{actionError}}。请重新查询核实后操作。
+    </view>
+    <view class="admin-card" wx:if="{{booking}}">
+      <view class="admin-row">
+        <view class="admin-title">{{booking.student.name}}</view>
+        <text class="badge">{{booking.statusText}}</text>
+      </view>
+      <view class="admin-caption">
+        {{booking.student.studentNo}} ·
+        {{booking.student.sex==='male'?'男':'女'}}
+      </view>
+      <view class="admin-caption">
+        {{booking.student.college}} · {{booking.student.className}}
+      </view>
+      <view class="admin-caption" wx:if="{{booking.checkedInAt}}">
+        签到时间：{{booking.checkedInText}}
+      </view>
+      <view class="credential-session">
+        <view class="admin-title">{{booking.session.title}}</view>
+        <view class="admin-caption">
+          {{booking.session.date}}　{{booking.session.startTime}}–{{booking.session.endTime}}
+        </view>
+        <view class="admin-caption">{{booking.session.location}}</view>
+      </view>
+      <view class="admin-actions">
+        <t-button
+          wx:if="{{booking.canCheckin}}"
+          theme="primary"
+          disabled="{{busy}}"
+          bind:tap="ask"
+        >
+          核对无误，确认签到
+        </t-button>
+        <t-button
+          wx:else
+          variant="outline"
+          theme="primary"
+          disabled="{{busy}}"
+          bind:tap="next"
+        >
+          继续核验下一位
+        </t-button>
+      </view>
+      <view wx:if="{{!booking.canCheckin}}" class="admin-caption">
+        预约码仅在预约时段内有效，已核验的凭证不能重复使用。
+      </view>
+    </view>
+  </view>
+  <t-dialog
+    visible="{{dialog}}"
+    title="确认到场签到"
+    content="{{booking.student.name}}（{{booking.student.studentNo}}），请确认学生本人已经到场。"
+    confirm-btn="确认签到"
+    cancel-btn="返回"
+    bind:confirm="confirm"
+    bind:cancel="closeDialog"
+  />
+</view>

@@ -1,0 +1,2 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="detail-page"><page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh"><view class="detail-record" wx:if="{{report}}">{{report.academicYear}} · {{report.batch}}<view>测试日期 {{report.date}}</view></view><score-report report="{{report}}" /></page-state></view>

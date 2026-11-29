@@ -1,0 +1,5 @@
+@import '../../styles/access-page.wxss';
+.brand-name { color: #175348; font-size: 46rpx; font-weight: 600; }
+.login-hint { color: #647b71; font-size: 28rpx; margin: 12rpx 0 36rpx; }
+.role-list { border-radius: 20rpx; overflow: hidden; border: 1rpx solid rgba(23,83,72,.08); --td-cell-bg-color: rgba(255,255,255,.92); --td-cell-vertical-padding: 36rpx; --td-cell-left-icon-color: #168676; }
+.login-footer { text-align: center; color: #738b80; font-size: 25rpx; margin-top: 48rpx; }

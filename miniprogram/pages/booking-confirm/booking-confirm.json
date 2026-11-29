@@ -1,0 +1,10 @@
+{
+  "navigationBarTitleText": "确认预约",
+  "usingComponents": {
+    "page-state": "/components/page-state/page-state",
+    "t-button": "tdesign-miniprogram/button/button",
+    "t-icon": "tdesign-miniprogram/icon/icon",
+    "t-cell": "tdesign-miniprogram/cell/cell",
+    "impersonation-banner": "/components/impersonation-banner/impersonation-banner"
+  }
+}

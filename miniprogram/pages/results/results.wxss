@@ -1,0 +1,4 @@
+.results-page { padding-bottom: calc(130rpx + env(safe-area-inset-bottom)); }
+page { --td-picker-bg-color: #f3f5f6; --td-picker-item-font-size: 32rpx; --td-picker-item-color: #738079; --td-picker-item-active-color: #175348; --td-picker-title-color: #203b36; --td-picker-confirm-color: #168676; }
+.record-switch { font-size: 26rpx; color: #168676; display: flex; align-items: center; gap: 8rpx; min-height: 88rpx; }
+.updated-at { font-size: 24rpx; color: #6b7e76; text-align: center; padding-bottom: 28rpx; }

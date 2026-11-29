@@ -1,0 +1,130 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="admin-page">
+  <view class="admin-content">
+    <view class="filter-panel">
+      <view class="admin-section-heading">
+        <view class="admin-heading-copy">
+          <view class="admin-heading-title">预约名单</view>
+        </view>
+        <view class="admin-refresh">
+          <t-button
+            size="small"
+            variant="text"
+            theme="primary"
+            custom-style="margin:0;padding:0;--td-button-primary-text-disabled-color:var(--td-brand-color);"
+            disabled="{{loading}}"
+            bind:tap="refresh"
+          >
+            <view class="refresh-button-content"><view class="refresh-button-icon {{loading ? 'refresh-button-icon--spinning' : ''}}"><t-icon name="refresh" size="32rpx" /></view><text>刷新</text></view>
+          </t-button>
+        </view>
+      </view>
+      <t-input
+        placeholder="搜索姓名、学号或预约码"
+        value="{{search}}"
+        clearable
+        prefix-icon="search"
+        bind:change="search"
+      />
+      <t-cell
+        title="场次"
+        t-class-center="session-label"
+        t-class-note="session-note"
+        note="{{sessionLabel}}"
+        arrow
+        bind:click="openSessionPicker"
+      />
+      <t-tabs value="{{filter}}" bind:change="selectFilter">
+        <t-tab-panel
+          wx:for="{{filters}}"
+          wx:key="value"
+          label="{{item.label}}"
+          value="{{item.value}}"
+        />
+      </t-tabs>
+    </view>
+    <view class="list-heading">
+      <text class="list-count">共 {{total}} 人</text>
+      <view class="list-scan">
+        <t-button
+          size="small"
+          theme="primary"
+          custom-style="margin:0;width:auto;min-width:0;padding:0 24rpx;"
+          bind:tap="scan"
+        >
+          扫码签到
+        </t-button>
+      </view>
+    </view>
+    <page-state
+      loading="{{loading}}"
+      error="{{error}}"
+      empty="{{!visible.length}}"
+      empty-text="暂无符合条件的预约"
+      bind:retry="retry"
+    >
+      <view class="attendance-row" wx:for="{{visible}}" wx:key="id">
+        <view class="admin-row">
+          <view class="student-name">
+            {{item.student.name}}
+            <text>{{item.student.sex==='male'?'男':'女'}}</text>
+          </view>
+          <text class="badge">{{item.statusText}}</text>
+        </view>
+        <view class="admin-caption">
+          {{item.student.studentNo}} · {{item.student.className}}
+        </view>
+        <view class="admin-caption">
+          {{item.session.date}}　{{item.session.startTime}}–{{item.session.endTime}}
+        </view>
+        <view class="detail-toggle">
+          <t-button
+            variant="text"
+            size="small"
+            theme="primary"
+            data-id="{{item.id}}"
+            bind:tap="toggleDetail"
+          >
+            {{expandedId===item.id?'收起详情':'查看详情'}}
+          </t-button>
+        </view>
+        <view wx:if="{{expandedId===item.id}}" class="attendance-detail">
+          <view class="admin-caption">
+            {{item.student.college}} · {{item.session.location}}
+          </view>
+          <view class="code-value">预约码 {{item.credential}}</view>
+          <view class="admin-caption">签到时间：{{item.checkedInText}}</view>
+        </view>
+      </view>
+    </page-state>
+    <view class="pagination" wx:if="{{total>0}}">
+      <view class="pagination-button">
+        <t-button
+          variant="outline"
+          size="small"
+          block
+          disabled="{{loading||page<=1}}"
+          bind:tap="previous"
+        >
+          上一页
+        </t-button>
+      </view>
+      <text class="pagination-label">{{page}} / {{pageCount}}</text>
+      <view class="pagination-button">
+        <t-button
+          variant="outline"
+          size="small"
+          block
+          disabled="{{loading||page>=pageCount}}"
+          bind:tap="next"
+        >
+          下一页
+        </t-button>
+      </view>
+    </view>
+    <view class="admin-footnote">
+      签到仅代表已到场，不代表仍在场或已完成体测
+    </view>
+  </view>
+  <t-popup visible="{{pageVisible && sessionPickerVisible}}" placement="bottom" bind:visible-change="closeSessionPicker"><view class="session-options"><view class="admin-row"><text>选择预约场次</text><t-button size="small" variant="text" bind:tap="closeSessionPicker">关闭</t-button></view><t-cell title="全部场次" data-id="" bind:click="chooseSession"/><scroll-view scroll-y style="max-height:55vh"><t-cell wx:for="{{options}}" wx:key="id" title="{{item.title}}" description="{{item.date}} {{item.startTime}}–{{item.endTime}}" data-id="{{item.id}}" bind:click="chooseSession"/></scroll-view><view class="admin-row"><t-button size="small" disabled="{{optionLoading || optionPage<=1}}" bind:tap="previousOption">上一页</t-button><text>第 {{optionPage}} 页</text><t-button size="small" disabled="{{optionLoading || optionPage*20>=optionTotal}}" bind:tap="nextOption">下一页</t-button></view></view></t-popup>
+</view>

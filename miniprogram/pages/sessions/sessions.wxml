@@ -1,0 +1,26 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="booking-page">
+  <view class="booking-intro">
+    <view><view class="intro-title">体测预约</view><view class="intro-subtitle">先选日期，再选择入场时段</view></view>
+    <view class="intro-icon"><t-icon name="calendar" size="58rpx" color="#ffffff" /></view>
+  </view>
+  <view class="booking-shortcut" bind:tap="myBooking" aria-role="button"><view><t-icon name="ticket" size="36rpx" /> <text>我的预约</text></view><view class="shortcut-right">查看预约凭证 <t-icon name="chevron-right" /></view></view>
+  <page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
+    <view wx:if="{{bookingId}}" class="change-tip"><text>正在选择新的入场时段</text><t-button size="small" variant="text" theme="primary" bind:tap="stopChange">退出改约</t-button></view>
+    <view wx:elif="{{booking}}" class="current-booking" bind:tap="myBooking"><view class="status-dot" /><view class="current-copy"><text class="current-title">{{booking.statusText}} · {{booking.date}}</text><view class="current-time">{{booking.time}}　{{booking.location}}</view></view><t-icon name="chevron-right" color="#8591a2" /></view>
+    <view class="date-card">
+      <booking-calendar slots="{{calendarSlots}}" months="{{calendarMonths}}" selected="{{date}}" bind:select="selectCalendar" bind:monthchange="changeMonth" />
+    </view>
+    <view class="schedule">
+      <view class="slot-heading"><view class="slot-heading-copy"><view class="slot-title">入场时段</view><text class="slot-date">{{date}}</text></view><view class="slot-refresh"><t-button size="small" variant="text" theme="primary" custom-style="margin:0;padding:0;--td-button-primary-text-disabled-color:var(--td-brand-color);" disabled="{{refreshing}}" bind:tap="refreshManually"><view class="refresh-button-content"><view class="refresh-button-icon {{refreshing ? 'refresh-button-icon--spinning' : ''}}"><t-icon name="refresh" size="32rpx" /></view><text>{{refreshError ? '重试' : '刷新'}}</text></view></t-button></view></view>
+      <view wx:if="{{refreshError}}" class="refresh-error">更新失败，当前保留上次信息，请刷新后确认名额</view>
+      <t-tabs value="{{period}}" theme="tag" space-evenly bind:change="selectPeriod"><t-tab-panel value="all" label="全部时段" /><t-tab-panel value="am" label="上午" /><t-tab-panel value="pm" label="下午" /></t-tabs>
+      <view wx:if="{{!visibleSlots.length}}" class="no-slots">该日期暂无可预约时段</view>
+      <view class="slot-row" wx:for="{{visibleSlots}}" wx:key="id">
+        <view class="slot-info"><view class="slot-time">{{item.time}}</view><view class="slot-location"><t-icon name="location" size="26rpx" /> {{item.location}}</view><view class="slot-remaining {{item.remaining < 15 ? 'limited' : ''}}" wx:if="{{item.status === 'open'}}">剩余 {{item.remaining}} 个名额</view><view class="slot-unavailable" wx:else>{{item.statusText}}</view></view>
+        <view class="slot-action"><t-button size="small" theme="primary" shape="round" custom-style="width:144rpx;max-width:144rpx;margin:0;padding:0 8rpx;box-sizing:border-box;" disabled="{{item.status !== 'open' || item.remaining <= 0 || (bookingId && booking.slotId === item.id)}}" data-id="{{item.id}}" bind:tap="selectSlot">{{item.status === 'open' ? (bookingId ? (booking.slotId === item.id ? '原场次' : '选此时段') : (item.activeBookingId ? '查看预约' : '预约')) : item.statusText}}</t-button></view>
+      </view>
+    </view>
+    <view wx:if="{{total>pageSize}}" class="row"><t-button size="small" disabled="{{loading || refreshing || page<=1}}" bind:tap="previous">上一页时段</t-button><text>第 {{page}} 页 · 共 {{total}} 场</text><t-button size="small" disabled="{{loading || refreshing || page*pageSize>=total}}" bind:tap="next">下一页时段</t-button></view><view class="booking-tips"><view class="tips-title"><t-icon name="info-circle" size="28rpx" /> 预约提示</view><view>每轮体测仅可预约一个入场时段，请携带学生证按时到场。</view><view class="tips-link" bind:tap="guide" aria-role="button">查看完整须知 <t-icon name="chevron-right" size="24rpx" /></view></view>
+  </page-state>
+</view>

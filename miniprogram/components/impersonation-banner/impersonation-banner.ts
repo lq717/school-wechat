@@ -1,0 +1,6 @@
+import {getImpersonation,clearImpersonation,callCloud,getOwnerSession,getAccessToken,getOwnerControlSession} from '../../services/cloud-client'
+const versions=new WeakMap<object,number>()
+Component({data:{visible:false,busy:false},lifetimes:{attached(){void this.checkOwner()},detached(){versions.set(this,(versions.get(this)||0)+1)}},pageLifetimes:{show(){void this.checkOwner()},hide(){versions.set(this,(versions.get(this)||0)+1);this.setData({visible:false})}},methods:{
+ async checkOwner(){const version=(versions.get(this)||0)+1;versions.set(this,version);this.setData({visible:false});if(!getAccessToken())return;try{const session=await getOwnerControlSession();if(versions.get(this)===version)this.setData({visible:session.roles.includes('super_administrator')})}catch{if(versions.get(this)===version)this.setData({visible:false})}},
+ async exit(){if(this.data.busy)return;this.setData({busy:true});try{const session=await getOwnerSession();if(!session.roles.includes('super_administrator')){this.setData({visible:false});return}const view=getImpersonation();if(view)await callCloud('auth','endImpersonation',[view.id]);clearImpersonation();wx.reLaunch({url:'/admin/pages/accounts/accounts'})}catch{wx.showToast({title:'返回失败，请重试',icon:'none'})}finally{this.setData({busy:false})}}
+}})

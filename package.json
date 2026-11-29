@@ -2,11 +2,16 @@
   "name": "miniprogram-ts-quickstart",
   "version": "1.0.0",
   "description": "",
-  "scripts": {},
+  "scripts": {
+    "check": "node scripts/check.cjs",
+    "postinstall": "node scripts/prepare-assets.cjs",
+    "prepare:assets": "node scripts/prepare-assets.cjs"
+  },
   "keywords": [],
   "author": "",
   "license": "",
   "dependencies": {
+    "qrcode-generator": "^1.4.4",
     "tdesign-miniprogram": "^1.18.0"
   },
   "devDependencies": {

@@ -1,0 +1,13 @@
+{
+  "navigationBarTitleText": "预约详情",
+  "usingComponents": {
+    "page-state": "/components/page-state/page-state",
+    "t-button": "tdesign-miniprogram/button/button",
+    "t-icon": "tdesign-miniprogram/icon/icon",
+    "t-dialog": "tdesign-miniprogram/dialog/dialog",
+    "booking-code": "/components/booking-code/booking-code",
+    "t-cell": "tdesign-miniprogram/cell/cell",
+    "t-popup": "tdesign-miniprogram/popup/popup",
+    "impersonation-banner": "/components/impersonation-banner/impersonation-banner"
+  }
+}

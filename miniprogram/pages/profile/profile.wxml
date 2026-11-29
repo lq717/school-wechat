@@ -1,0 +1,14 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="profile-page">
+<page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
+<view class="profile-header"><view class="profile-caption">校园体育 · 学生服务</view><view class="profile-user" data-url="{{routes.identity}}" bind:tap="go"><t-avatar icon="user" size="112rpx" /><view class="profile-name"><view>{{student ? student.name : '同学，你好'}}</view><text>{{student ? student.studentNo : '请关联学生身份'}}</text></view><t-icon name="chevron-right" color="#ffffff" /></view><view class="profile-school" wx:if="{{student}}">{{student.college}} · {{student.className}}</view></view>
+<view class="profile-content">
+<view class="quick-grid"><view data-url="{{routes.bookings}}" bind:tap="go"><t-icon name="ticket" size="52rpx" color="#168676" /><text>我的预约</text></view><view data-url="{{routes.results}}" bind:tap="go"><t-icon name="chart-bar" size="52rpx" color="#da9a42" /><text>体测成绩</text></view><view data-url="{{routes.identity}}" bind:tap="go"><t-icon name="user-circle" size="52rpx" color="#537bae" /><text>学生信息</text></view></view>
+<view class="list"><t-cell title="我的预约记录" left-icon="calendar" arrow data-url="{{routes.bookings}}" bind:click="go" /><t-cell title="学生身份信息" left-icon="user" arrow data-url="{{routes.identity}}" bind:click="go" /></view>
+<view class="list"><t-cell title="体测须知" left-icon="info-circle" arrow data-url="{{routes.guide}}" bind:click="go" /><t-cell title="预约场次" left-icon="time" arrow data-url="{{routes.sessions}}" bind:click="go" /></view>
+</view></page-state>
+<view class="contact-menu list"><t-cell title="联系管理员" description="预约、成绩与身份问题咨询" left-icon="service" arrow bind:click="openContact" /></view>
+<view class="contact-menu list"><t-cell title="切换身份" left-icon="user-circle" arrow bind:click="switchIdentity" /></view>
+<view class="profile-bottom">每一次运动，都是向健康更近一步</view>
+<admin-contact visible="{{contactVisible}}" bind:close="closeContact" />
+</view>

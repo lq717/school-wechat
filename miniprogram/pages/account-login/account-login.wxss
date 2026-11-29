@@ -1,0 +1,5 @@
+@import '../../styles/access-page.wxss';
+.password-toggle { display: flex; align-items: center; justify-content: center; width: 72rpx; height: 72rpx; margin: -12rpx -8rpx; color: #647b71; }
+.account-title { font-size: 44rpx; font-weight: 600; color: #175348; }
+.account-subtitle { font-size: 28rpx; color: #647b71; margin-top: 12rpx; }
+.account-form { margin: 36rpx 0 40rpx; border-radius: 20rpx; overflow: hidden; border: 1rpx solid rgba(23,83,72,.08); --td-input-bg-color: rgba(255,255,255,.92); --td-input-vertical-padding: 32rpx; --td-input-label-width: 96rpx; }

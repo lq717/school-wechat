@@ -1,4 +1,5 @@
 {
   "usingComponents": {
+    "impersonation-banner": "/components/impersonation-banner/impersonation-banner"
   }
 }

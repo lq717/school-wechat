@@ -1,0 +1,19 @@
+.calendar { padding: 0 20rpx; }
+.calendar-header { display: flex; justify-content: space-between; align-items: center; min-height: 88rpx; }
+.month-title { flex: 1; min-width: 0; text-align: center; white-space: nowrap; font-size: 32rpx; font-weight: 600; color: #203b36; }
+.month-control { flex: 0 0 88rpx; width: 88rpx; --td-button-small-height: 88rpx; --td-button-small-padding-horizontal: 0; }
+.grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4rpx; }
+.weekdays { text-align: center; color: #6b7c78; font-size: 24rpx; padding: 4rpx 0 12rpx; }
+.date { min-height: 88rpx; box-sizing: border-box; display: flex; align-items: center; justify-content: center; flex-direction: column; border-radius: 12rpx; gap: 4rpx; padding: 8rpx 0; }
+.day { font-size: 32rpx; line-height: 1.2; color: #263f3d; font-weight: 600; }
+.state { font-size: 22rpx; line-height: 1.3; }
+.available { color: #168676; }
+.full { color: #996314; }
+.paused { color: #b04e48; }
+.unavailable,.closed { color: #7a8782; }
+.unavailable .day { color: #9ca6a1; }
+.selected { background: #168676; color: #fff; }
+.selected .day { color: #fff; }
+.calendar-footer { display: flex; align-items: center; justify-content: space-between; min-height: 88rpx; gap: 12rpx; }
+.legend { display: flex; gap: 18rpx; font-size: 23rpx; }
+.expand-control { flex-shrink: 0; --td-button-small-padding-horizontal: 8rpx; --td-button-small-height: 88rpx; --td-button-small-font: 500 26rpx / 40rpx sans-serif; }

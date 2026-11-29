@@ -1,7 +1,11 @@
 # Dependencies and WeChat npm build output
 node_modules/
+.local-tools/
+.reference/
 miniprogram/miniprogram_npm/
 dist/
+admin-web/test-results/
+admin-web/playwright-report/
 
 # Local developer settings and credentials
 project.private.config.json
@@ -11,6 +15,7 @@ project.private.config.json
 !.env.*.example
 *.pem
 *.key
+Tencent-SSL/
 
 # Logs and operating system files
 *.log

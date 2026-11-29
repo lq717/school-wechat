@@ -1,0 +1,6 @@
+.contact-panel { padding: 36rpx 24rpx calc(36rpx + env(safe-area-inset-bottom)); max-height: 80vh; overflow-y: auto; background:#fff; }
+.contact-title { font-size:36rpx; font-weight:600; color:#203736; padding:0 8rpx; }
+.contact-subtitle { font-size:25rpx; color:#6b7c83; margin:14rpx 8rpx 28rpx; }
+.contact-name { color:#168676; font-size:28rpx; font-weight:500; margin:0 8rpx 12rpx; }
+.contact-empty { color:#6b7c83; font-size:28rpx; line-height:1.8; padding:20rpx 8rpx; }
+.contact-tips { margin:24rpx 8rpx 0; padding:20rpx; background:#f3f7f5; border-radius:12rpx; font-size:24rpx; line-height:1.8; color:#6b7c83; }

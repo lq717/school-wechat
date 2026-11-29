@@ -1,0 +1,17 @@
+<t-popup visible="{{visible}}" placement="bottom" close-btn bind:visible-change="close">
+<view class="contact-panel">
+  <view class="contact-title">联系管理员</view>
+  <view class="contact-subtitle">预约、成绩或学生身份问题，均可咨询</view>
+  <page-state loading="{{loading}}" error="{{error}}" bind:retry="loadContact">
+    <block wx:if="{{contact}}">
+      <view class="contact-name">{{contact.name}}</view>
+      <view wx:if="{{!hasContact}}" class="contact-empty">管理员联系方式暂未公布，请通过学校现有渠道联系体测负责老师。</view>
+      <t-cell wx:if="{{contact.phone}}" title="联系电话" note="{{contact.phone}}" arrow bind:click="callPhone" />
+      <t-cell wx:if="{{contact.wechat}}" title="管理员微信" note="{{contact.wechat}}"><t-button slot="right-icon" size="small" variant="text" theme="primary" data-field="wechat" bind:tap="copyContact">复制</t-button></t-cell>
+      <t-cell wx:if="{{contact.email}}" title="咨询邮箱" note="{{contact.email}}"><t-button slot="right-icon" size="small" variant="text" theme="primary" data-field="email" bind:tap="copyContact">复制</t-button></t-cell>
+      <t-cell wx:if="{{contact.office}}" title="办公地点" description="{{contact.office}}" />
+      <t-cell wx:if="{{contact.hours}}" title="咨询时间" description="{{contact.hours}}" />
+      <view class="contact-tips">咨询时请说明问题；涉及预约或成绩时，可提供对应日期和批次，便于管理员核实。</view>
+    </block>
+  </page-state>
+</view></t-popup>

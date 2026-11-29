@@ -1,0 +1,205 @@
+import { randomUUID } from 'node:crypto'
+import { BusinessError } from '../core/errors'
+import { transaction, read, lockSessions, lockStudent, dbNow, type SqlPool, type SqlClient } from './sql'
+import { object, text, uuid, integer, timestamp, date, academicYear, bad } from './validation'
+import { administrator, checkinStaff, adminSession, adminBooking, sessionSelect, student, type Actor } from './models'
+import { hash } from './crypto'
+import { importStudents, previewImport, confirmImport, publish, getBatch } from './imports'
+import { reviseReport, getReportRevisions } from './revisions'
+import { cleanupExpired } from './maintenance'
+export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
+  async function sessions(c:SqlClient,id?:string) {
+    return (await c.query(sessionSelect+(id?' WHERE s.id=$1':' ORDER BY s.start_at DESC'),id?[id]:[])).rows.map(adminSession)
+  }
+  async function bookingPage(c:SqlClient,input:unknown) {
+    const q=object(input),page=integer(q.page,1,100000),pageSize=integer(q.pageSize,1,100)
+    const sessionId=q.sessionId?uuid(q.sessionId):null,search=q.search?text(q.search,100):''
+    const attendance=q.attendance||'all'
+    if(!['all','pending','signed'].includes(String(attendance)))bad()
+    const filter=" FROM fitness.bookings b JOIN fitness.students s ON s.id=b.student_id WHERE ($1::uuid IS NULL OR b.session_id=$1) AND ($2='' OR s.student_no ILIKE '%'||$2||'%' OR s.name ILIKE '%'||$2||'%' OR b.credential_hash=$4) AND ($3='all' OR ($3='pending' AND b.status='reserved') OR ($3='signed' AND b.status IN ('checked_in','entered','completed','withdrawn')))"
+    const params=[sessionId,search,attendance,hash(search)]
+    const total=Number((await c.query('SELECT count(*) AS n'+filter,params)).rows[0].n)
+    const rows=(await c.query('SELECT b.*'+filter+' ORDER BY b.created_at,b.id LIMIT $5 OFFSET $6',[...params,pageSize,(page-1)*pageSize])).rows
+    const people=(await c.query('SELECT * FROM fitness.students WHERE id=ANY($1::uuid[])',[rows.map(r=>r.student_id)])).rows
+    const items=[]
+    for(const row of rows)items.push(await adminBooking(c,row,decrypt,people.find(p=>p.id===row.student_id)))
+    const sessions=rows.length?(await c.query(sessionSelect+' WHERE s.id=ANY($1::uuid[])',[[...new Set(rows.map(r=>r.session_id))]])).rows.map(adminSession):[]
+    return {items,total,page,pageSize,sessions}
+  }
+  return {
+    async dispatch(actor:Actor,action:string,args:unknown[]):Promise<unknown>{
+      if(['getSessions','getSession','getBookings','getBookingPage','findCredential','changeBooking'].includes(action))checkinStaff(actor)
+      else administrator(actor)
+      switch(action){
+        case 'getOverview':return read(pool,async c=>{
+          const day=(await c.query("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text AS day")).rows[0].day
+          const counts=(await c.query("SELECT coalesce(sum(a.occupied_count),0) AS booked,coalesce(sum(a.checked_in_count),0) AS signed,(SELECT count(*) FROM fitness.bookings b JOIN fitness.sessions x ON x.id=b.session_id WHERE b.status='reserved' AND (x.start_at AT TIME ZONE 'Asia/Shanghai')::date=$1::date) AS pending FROM fitness.sessions s JOIN fitness.session_attendance a ON a.session_id=s.id WHERE (s.start_at AT TIME ZONE 'Asia/Shanghai')::date=$1::date",[day])).rows[0]
+          const pendingBatches=Number((await c.query('SELECT count(*) AS n FROM fitness.result_batches WHERE NOT published')).rows[0].n)
+          const recent=(await c.query(sessionSelect+" WHERE (s.start_at AT TIME ZONE 'Asia/Shanghai')::date >= $1::date ORDER BY s.start_at,s.id LIMIT 5",[day])).rows.map(adminSession)
+          const colleges=(await c.query('SELECT s.college AS name,count(*) AS count FROM fitness.bookings b JOIN fitness.students s ON s.id=b.student_id GROUP BY s.college ORDER BY s.college')).rows.map(r=>({name:String(r.name),count:Number(r.count)}))
+          return {day,booked:Number(counts.booked),signed:Number(counts.signed),pending:Number(counts.pending),pendingBatches,sessions:recent,colleges}
+        })
+        case 'getStudentPage':return read(pool,async c=>{
+          const q=object(args[0]),page=integer(q.page,1,100000),pageSize=integer(q.pageSize,1,100)
+          const search=typeof q.search==='string'?q.search.trim().slice(0,100):'',college=typeof q.college==='string'?q.college:''
+          const filter=" FROM fitness.students WHERE ($1='' OR position(lower($1) in lower(student_no||' '||name||' '||class_name))>0) AND ($2='' OR college=$2)"
+          const total=Number((await c.query('SELECT count(*) AS n'+filter,[search,college])).rows[0].n)
+          const rows=(await c.query('SELECT *'+filter+' ORDER BY student_no,id LIMIT $3 OFFSET $4',[search,college,pageSize,(page-1)*pageSize])).rows
+          return {items:rows.map(student),total,colleges:(await c.query('SELECT DISTINCT college FROM fitness.students ORDER BY college')).rows.map(r=>r.college)}
+        })
+        case 'getSessionPage':return read(pool,async c=>{
+          const q=object(args[0]),page=integer(q.page,1,100000),pageSize=integer(q.pageSize,1,100)
+          const search=typeof q.search==='string'?q.search.trim().slice(0,100):'',state=q.state?text(q.state,10):null,day=q.date?date(q.date):null
+          if(state&&!['open','paused','closed'].includes(state))bad()
+          const filter=" WHERE ($1='' OR position(lower($1) in lower(s.title||' '||s.location))>0) AND ($2::text IS NULL OR s.state=$2) AND ($3::date IS NULL OR (s.start_at AT TIME ZONE 'Asia/Shanghai')::date=$3::date)"
+          const params=[search,state,day]
+          const total=Number((await c.query('SELECT count(*) AS n FROM fitness.sessions s'+filter,params)).rows[0].n)
+          const rows=(await c.query(sessionSelect+filter+' ORDER BY s.start_at DESC,s.id LIMIT $4 OFFSET $5',[...params,pageSize,(page-1)*pageSize])).rows
+          return {items:rows.map(adminSession),total}
+        })
+        case 'getResultBatch':return read(pool,c=>getBatch(c,uuid(args[0])))
+        case 'getResultBatchPage':return read(pool,async c=>{
+          const q=object(args[0]),page=integer(q.page,1,100000),pageSize=integer(q.pageSize,1,100)
+          const search=typeof q.search==='string'?q.search.trim().slice(0,100):''
+          const state=q.published===undefined?null:q.published
+          if(state!==null&&typeof state!=='boolean')bad()
+          const filter=" FROM fitness.result_batches b WHERE ($1='' OR position(lower($1) in lower(b.name||' '||b.academic_year_start::text||'—'||(b.academic_year_start+1)::text))>0) AND ($2::boolean IS NULL OR b.published=$2)"
+          const total=Number((await c.query('SELECT count(*) AS n'+filter,[search,state])).rows[0].n)
+          const rows=(await c.query('SELECT b.*,b.test_date::text AS day,(SELECT count(*) FROM fitness.fitness_reports f WHERE f.batch_id=b.id) AS record_count'+filter+' ORDER BY b.test_date DESC,b.id LIMIT $3 OFFSET $4',[search,state,pageSize,(page-1)*pageSize])).rows
+          return {items:rows.map(r=>({id:r.id,name:r.name,academicYear:String(r.academic_year_start)+'—'+(Number(r.academic_year_start)+1),date:r.day,published:r.published,version:r.version,recordCount:Number(r.record_count),records:[]})),total,page,pageSize}
+        })
+        case 'reviseReport':return transaction(pool,c=>reviseReport(c,actor.accountId,args[0]))
+        case 'getReportRevisions':return read(pool,c=>getReportRevisions(c,uuid(args[0])))
+        case 'cleanupExpired':return transaction(pool,async c=>{
+          const result=await cleanupExpired(c,args[0])
+          await c.query('INSERT INTO fitness.admin_events(id,actor_id,action,target_id) VALUES($1,$2,$3,$2)',[randomUUID(),actor.accountId,'cleanup_expired'])
+          return result
+        })
+        case 'createRound':return transaction(pool,async c=>{
+          const input=object(args[0]),id=randomUUID(),year=academicYear(input.academicYear),name=text(input.name,50)
+          await c.query('INSERT INTO fitness.test_rounds(id,name,academic_year_start) VALUES($1,$2,$3)',[id,name,year])
+          return {id,name,academicYear:year+'—'+(year+1)}
+        })
+        case 'getRounds':return read(pool,async c=>(await c.query('SELECT id,name,academic_year_start FROM fitness.test_rounds ORDER BY academic_year_start DESC,name')).rows.map(row=>({
+          id:String(row.id),name:String(row.name),academicYear:String(row.academic_year_start)+'—'+(Number(row.academic_year_start)+1),
+        })))
+        case 'getSessions':return read(pool,c=>sessions(c))
+        case 'getSession':return read(pool,async c=>{
+          const rows=await sessions(c,uuid(args[0]))
+          if(!rows.length)throw new BusinessError('NOT_FOUND','场次不存在')
+          return rows[0]
+        })
+        case 'saveSession':return transaction(pool,async c=>{
+          const input=object(args[0])
+          if(typeof input.title!=='string'||!input.title.trim()||input.title.trim().length>50||
+            typeof input.location!=='string'||!input.location.trim()||input.location.trim().length>80)
+            bad('请填写场次名称和测试地点，名称限50字、地点限80字')
+          const title=text(input.title,50),location=text(input.location,80),day=date(input.date)
+          const from=text(input.startTime,5),to=text(input.endTime,5)
+          if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(from)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(to)||from>=to)bad('场次时间无效')
+          const start=timestamp(day+'T'+from),end=timestamp(day+'T'+to),deadline=timestamp(input.bookingDeadline)
+          const cancelUntil=input.cancelUntil===undefined?deadline:timestamp(input.cancelUntil)
+          if(cancelUntil>start)bad('取消截止时间不能晚于开始时间')
+          if(deadline>start)bad('预约截止时间不能晚于开始时间')
+          const capacity=integer(input.capacity,1,1000),state=String(input.state)
+          if(!['open','paused','closed'].includes(state))bad('场次状态无效')
+          const id=args[1]?uuid(args[1]):randomUUID()
+          let roundId:string
+          if(args[1]){
+            const original=(await c.query('SELECT * FROM fitness.sessions WHERE id=$1 FOR UPDATE',[id])).rows[0]
+            if(!original)throw new BusinessError('NOT_FOUND','场次不存在')
+            if(Number(original.version)!==integer(args[2]))throw new BusinessError('VERSION_CONFLICT','场次已更新')
+            const count=(await c.query("SELECT count(*) AS total,count(*) FILTER(WHERE status<>'cancelled') AS occupied FROM fitness.bookings WHERE session_id=$1",[id])).rows[0]
+            if(Number(count.total)&&(Date.parse(String(original.start_at))!==start||Date.parse(String(original.end_at))!==end||original.location!==location))throw new BusinessError('CONFLICT','已有预约，不能修改日期、时段或地点')
+            if(capacity<Number(count.occupied))throw new BusinessError('CONFLICT','容量不能低于占用人数')
+            roundId=String(original.round_id)
+            if(input.roundId&&input.roundId!==roundId)bad('不能更换场次轮次')
+            await c.query('UPDATE fitness.sessions SET title=$2,location=$3,start_at=$4,end_at=$5,booking_deadline=$6,cancel_until=$9,capacity=$7,state=$8,version=version+1,updated_at=clock_timestamp() WHERE id=$1',
+              [id,title,location,new Date(start),new Date(end),new Date(deadline),capacity,state,new Date(cancelUntil)])
+          }else{
+            if(input.roundId)roundId=uuid(input.roundId)
+            else{
+              const rounds=(await c.query('SELECT id FROM fitness.test_rounds ORDER BY created_at DESC LIMIT 2')).rows
+              if(rounds.length!==1)bad('请先创建轮次，并明确指定场次所属轮次')
+              roundId=String(rounds[0].id)
+            }
+            await c.query('INSERT INTO fitness.sessions(id,round_id,title,location,start_at,end_at,booking_deadline,cancel_until,capacity,state) VALUES($1,$2,$3,$4,$5,$6,$7,$10,$8,$9)',
+              [id,roundId,title,location,new Date(start),new Date(end),new Date(deadline),capacity,state,new Date(cancelUntil)])
+          }
+          return (await sessions(c,id))[0]
+        })
+        case 'setSessionState':return transaction(pool,async c=>{
+          const id=uuid(args[0]),state=text(args[1],10),version=integer(args[2])
+          if(!['open','paused','closed'].includes(state))bad()
+          const result=await c.query('UPDATE fitness.sessions SET state=$2,version=version+1,updated_at=clock_timestamp() WHERE id=$1 AND version=$3',[id,state,version])
+          if(!result.rowCount)throw new BusinessError('VERSION_CONFLICT','场次不存在或已更新')
+          return (await sessions(c,id))[0]
+        })
+        case 'getBookings':return read(pool,async c=>{
+          const rows=(await c.query('SELECT * FROM fitness.bookings'+(args[0]?' WHERE session_id=$1':'')+' ORDER BY created_at DESC',args[0]?[uuid(args[0])]:[])).rows
+          const result=[]
+          for(const row of rows)result.push(await adminBooking(c,row,decrypt))
+          return result
+        })
+        case 'getBookingPage':return read(pool,c=>bookingPage(c,args[0]))
+        case 'findCredential':return read(pool,async c=>{
+          const row=(await c.query('SELECT * FROM fitness.bookings WHERE credential_hash=$1',[hash(text(args[0],256))])).rows[0]
+          if(!row)throw new BusinessError('NOT_FOUND','预约码无效或已更新')
+          return adminBooking(c,row,decrypt)
+        })
+        case 'changeBooking':return transaction(pool,async c=>{
+          const id=uuid(args[0]),operation=text(args[1],20),version=integer(args[2])
+          if(!['checkin','cancel'].includes(operation))bad()
+          if(operation==='cancel')administrator(actor)
+          const initial=(await c.query('SELECT * FROM fitness.bookings WHERE id=$1',[id])).rows[0]
+          if(!initial)throw new BusinessError('NOT_FOUND','预约不存在')
+          await lockStudent(c,String(initial.student_id))
+          const stable=(await c.query('SELECT * FROM fitness.bookings WHERE id=$1',[id])).rows[0]
+          await lockSessions(c,[String(stable.session_id)])
+          const row=(await c.query('SELECT * FROM fitness.bookings WHERE id=$1 FOR UPDATE',[id])).rows[0]
+          if(operation==='checkin'&&row.status==='checked_in')return adminBooking(c,row,decrypt)
+          if(Number(row.version)!==version)throw new BusinessError('VERSION_CONFLICT','预约已更新')
+          if(row.status!=='reserved')throw new BusinessError('BOOKING_STATE_CONFLICT','当前预约状态不能变更')
+          const session=(await c.query('SELECT * FROM fitness.sessions WHERE id=$1',[row.session_id])).rows[0],now=await dbNow(c)
+          if(operation==='checkin'&&session.state!=='open')throw new BusinessError('SESSION_UNAVAILABLE','场次未开放，不能签到')
+          if(operation==='checkin'&&(now<Date.parse(String(session.start_at))||now>=Date.parse(String(session.end_at))))throw new BusinessError('CHECKIN_OUTSIDE_WINDOW','不在预约签到时段内')
+          if(operation==='cancel'&&now>=Date.parse(String(session.cancel_until)))throw new BusinessError('CANCEL_DEADLINE_PASSED','取消时间已截止')
+          const updated=(await c.query("UPDATE fitness.bookings SET status=$2,checked_in_at=CASE WHEN $2='checked_in' THEN $3::timestamptz ELSE NULL END,checked_in_by=CASE WHEN $2='checked_in' THEN $4::uuid ELSE NULL END,version=version+1,updated_at=$3 WHERE id=$1 RETURNING *",
+            [id,operation==='checkin'?'checked_in':'cancelled',new Date(now),actor.accountId])).rows[0]
+          await c.query('INSERT INTO fitness.booking_events(id,booking_id,actor_id,action,from_session_id,to_session_id) VALUES($1,$2,$3,$4,$5,$5)',[randomUUID(),id,actor.accountId,operation,row.session_id])
+          return adminBooking(c,updated,decrypt)
+        })
+        case 'getStudents':return read(pool,async c=>(await c.query('SELECT * FROM fitness.students ORDER BY student_no')).rows.map(student))
+        case 'importStudents':return transaction(pool,c=>importStudents(c,args[0]))
+        case 'updateStudents':return transaction(pool,async c=>{
+          if(!Array.isArray(args[0])||!args[0].length||args[0].length>500)bad('请选择1至500名学生')
+          const ids=[...new Set(args[0].map(uuid))],patch=object(args[1]),college=text(patch.college,60),className=text(patch.className,60)
+          const selected=(await c.query('SELECT id FROM fitness.students WHERE id=ANY($1::uuid[]) FOR UPDATE',[ids])).rows
+          if(selected.length!==ids.length)throw new BusinessError('NOT_FOUND','部分学生已不存在')
+          await c.query('UPDATE fitness.students SET college=$2,class_name=$3,version=version+1,updated_at=clock_timestamp() WHERE id=ANY($1::uuid[])',[ids,college,className])
+          return (await c.query('SELECT * FROM fitness.students ORDER BY student_no')).rows.map(student)
+        })
+        case 'getResultBatches':return read(pool,async c=>{
+          const rows=(await c.query('SELECT id FROM fitness.result_batches ORDER BY test_date DESC,created_at DESC')).rows,result=[]
+          for(const row of rows)result.push(await getBatch(c,String(row.id)))
+          return result
+        })
+        case 'previewImport':return transaction(pool,c=>previewImport(c,actor.accountId,args[0],args[1]))
+        case 'confirmImport':return transaction(pool,c=>confirmImport(c,actor.accountId,uuid(args[0])))
+        case 'setPublished':
+          if(typeof args[1]!=='boolean')bad()
+          return transaction(pool,c=>publish(c,actor.accountId,uuid(args[0]),args[1] as boolean,integer(args[2])))
+        case 'setAdminContact':return transaction(pool,async c=>{
+          const input=object(args[0]),value:Record<string,string>={}
+          for(const k of ['name','phone','wechat','email','office','hours']){
+            if(typeof input[k]!=='string'||String(input[k]).length>200)bad()
+            value[k]=String(input[k]).trim()
+          }
+          await c.query("INSERT INTO fitness.settings(key,value) VALUES('admin_contact',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=clock_timestamp()",[JSON.stringify(value)])
+          return value
+        })
+        default:bad('未知管理操作')
+      }
+    },
+  }
+}

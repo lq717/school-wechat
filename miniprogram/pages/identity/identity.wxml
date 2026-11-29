@@ -1,0 +1,8 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="page"><section-heading title="学生身份" description="身份关联后可查询本人的预约和成绩。" />
+
+<page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
+<view class="card"><view class="row"><view class="card-title">学生信息</view><t-tag variant="light" theme="{{student ? 'success' : 'warning'}}">{{student ? '已关联' : '未关联'}}</t-tag></view><block wx:if="{{student}}"><view class="muted">姓名：{{student.name}}</view><view class="muted">学号：{{student.studentNo}}</view><view class="muted">学院：{{student.college}}</view><view class="muted">班级：{{student.className}}</view></block><view wx:else class="muted">尚未关联学生身份。</view></view>
+<view class="notice">如身份信息有误，请联系学校管理员核实。</view>
+<t-button block theme="primary" variant="{{student ? 'outline' : 'base'}}" bind:tap="showGuide">{{student ? '身份信息有误？' : '查看身份关联方式'}}</t-button>
+</page-state><t-dialog visible="{{guideVisible}}" title="{{student ? '核实学生信息' : '关联学生身份'}}" content="请联系学校管理员核实姓名、学号和班级信息。身份关联方式以学校安排为准。" confirm-btn="知道了" bind:confirm="closeGuide" bind:close="closeGuide" /></view>

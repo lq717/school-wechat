@@ -1,0 +1,12 @@
+<view class="access-page">
+  <image class="access-background" src="{{artwork}}" mode="aspectFill" aria-hidden="{{true}}" />
+  <view class="access-content">
+    <view class="brand-name" bind:tap="openSuperAdmin">校园体测</view>
+    <view class="login-hint">请选择你的身份</view>
+    <view class="role-list">
+      <t-cell title="学生" left-icon="user" arrow hover disabled="{{busy}}" data-role="student" bind:click="enter" />
+      <t-cell title="教师" left-icon="setting" arrow hover disabled="{{busy}}" data-role="admin" bind:click="enter" />
+    </view>
+    <view class="login-footer">科学体测 · 健康校园</view>
+  </view>
+</view>

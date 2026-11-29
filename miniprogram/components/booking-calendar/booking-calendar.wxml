@@ -1,0 +1,17 @@
+<view class="calendar">
+  <view class="calendar-header">
+    <view class="month-control"><t-button variant="text" theme="primary" shape="square" size="small" icon="chevron-left" aria-label="上个月" disabled="{{prevDisabled}}" bind:tap="previous" /></view>
+    <text class="month-title">{{title}}</text>
+    <view class="month-control"><t-button variant="text" theme="primary" shape="square" size="small" icon="chevron-right" aria-label="下个月" disabled="{{nextDisabled}}" bind:tap="next" /></view>
+  </view>
+  <view class="grid weekdays"><view wx:for="{{weekdays}}" wx:key="*this">{{item}}</view></view>
+  <view class="grid">
+    <view wx:for="{{visibleCells}}" wx:key="key" class="date {{item.tone}} {{item.selected ? 'selected' : ''}}" data-date="{{item.key}}" bind:tap="select" aria-role="button" aria-disabled="{{item.disabled}}" aria-label="{{item.day ? item.key+' '+item.label : ''}}">
+      <text class="day">{{item.day}}</text><text class="state">{{item.label}}</text>
+    </view>
+  </view>
+  <view class="calendar-footer">
+    <view class="legend"><text class="available">可约</text><text class="full">约满</text><text class="paused">暂停</text></view>
+    <view class="expand-control"><t-button variant="text" theme="primary" size="small" icon="{{expanded ? 'chevron-up' : 'chevron-down'}}" aria-expanded="{{expanded}}" bind:tap="toggleExpanded">{{expanded ? '收起月历' : '展开月历'}}</t-button></view>
+  </view>
+</view>

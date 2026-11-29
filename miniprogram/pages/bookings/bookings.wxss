@@ -1,0 +1,8 @@
+.appointment-card { background: #fff; border-radius: 16rpx; margin-bottom: 24rpx; overflow: hidden; }
+.appointment-top { display: flex; justify-content: space-between; align-items: center; padding: 28rpx; border-bottom: 1rpx solid #eef2f3; gap: 16rpx; }
+.round-title { font-size: 30rpx; font-weight: 600; } .appointment-info { padding: 28rpx; border-left: 6rpx solid #168676; }
+.date-badge text { color: #64767e; font-size: 26rpx; } .date-badge view { font-size: 40rpx; font-weight: 600; margin: 12rpx 0 20rpx; }
+.appointment-place { display: flex; align-items: center; font-size: 26rpx; color: #6b7c83; gap: 8rpx; }
+.appointment-footer { padding: 20rpx 28rpx; border-top: 1rpx dashed #dce6e7; display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.footer-hint { font-size: 24rpx; color: #71818a; }
+

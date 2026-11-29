@@ -1,0 +1,3 @@
+<t-tab-bar value="{{value}}" theme="normal" shape="normal" split="{{false}}" bordered safe-area-inset-bottom bind:change="change">
+  <t-tab-bar-item wx:for="{{items}}" wx:key="value" value="{{item.value}}" icon="{{item.icon}}">{{item.label}}</t-tab-bar-item>
+</t-tab-bar>

@@ -1,0 +1,1 @@
+.heading { padding: 8rpx 0 28rpx; } .title { font-size: 44rpx; font-weight: 600; color: #172b4d; } .description { font-size: 28rpx; color: #576779; margin-top: 12rpx; line-height: 1.6; }

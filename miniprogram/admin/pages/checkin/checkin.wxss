@@ -1,0 +1,25 @@
+@import '../../styles/common.wxss';
+.scan-panel {
+  text-align: center;
+}
+.scan-frame {
+  margin: 12rpx auto 32rpx;
+  width: 180rpx;
+  height: 180rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0f5ff;
+  border-radius: 20rpx;
+}
+.scan-panel > .admin-caption {
+  margin: 28rpx 0 16rpx;
+}
+.manual-action {
+  margin-top: 24rpx;
+}
+.credential-session {
+  border-top: 1rpx solid #edf0f5;
+  margin-top: 24rpx;
+  padding-top: 24rpx;
+}
