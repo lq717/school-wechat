@@ -36,6 +36,21 @@ export interface DimensionScore {
   peer: number
 }
 
+/** 一次历史体测的结果，画趋势折线用 */
+export interface HistoryPoint {
+  /** 测试日期，YYYY-MM-DD */
+  date: string
+  /** 总分；null = 那次评不出 */
+  score: number | null
+  grade: string
+}
+
+/** 单个项目的历年得分，画「项目变化趋势」用 */
+export interface ItemTrend {
+  name: string
+  points: HistoryPoint[]
+}
+
 /** 一次体测的分析结果 */
 export interface MyAnalysis {
   date: string
@@ -49,27 +64,83 @@ export interface MyAnalysis {
   beatPercent: number | null
   dimensions: DimensionScore[]
   items: AnalysisItem[]
+  /** 历年总分，按日期升序。少于 2 条时前端应提示「暂无趋势」 */
+  history: HistoryPoint[]
+  /** 各项目的历年得分，用于「项目变化趋势」切换查看 */
+  itemTrends: ItemTrend[]
 }
 
-/** 一条提升建议（对应一个短板项目） */
-export interface Advice {
+// ================================================================
+//  提升建议
+//  结构与 analysis 模块 src/agent3.py 的产出对齐（规则引擎生成）
+// ================================================================
+
+/** 短板 / 待提升项。对应 agent3 的「短板清单」「待提升项」 */
+export interface ShortItem {
+  /** 项目名 */
   item: string
+  /** 实测成绩 */
+  value: number | null
   /** 单项得分 */
   score: number
   /** 严重程度：重度 / 中度 / 轻度 */
   severity: string
-  /** 一句话说清差在哪 */
-  gap: string
-  /** 具体练什么（规则引擎按严重程度从动作库挑的） */
+  /** 群体平均分，用于说明差距 */
+  peerAvg: number | null
+}
+
+/** 一周的计划。带阶段说明，因为四周的训练强度和要点的确不一样 */
+export interface PlanWeek {
+  /** 第几周（1-4） */
+  week: number
+  /** 阶段名：适应期 / 加量期 / 强化期 / 减量复测期 */
+  stage: string
+  /** 本周要点，说明这周和上周的区别 */
+  stageNote: string
+  /** 本周每组加几组（0 表示不加） */
+  setsAdd: number
+  /** 本周的训练日 */
+  days: PlanDay[]
+}
+
+/** 四周计划里的某一天。对应 agent3 的「四周计划」 */
+export interface PlanDay {
+  /** 第几周（1-4） */
+  week: number
+  /** 该周第几次训练（1 起） */
+  day: number
+  /** 练哪个项目 */
+  item: string
+  severity: string
+  /** 预计耗时（分钟） */
+  minutes: number
+  /** 本周组数增量 */
+  setsAdd: number
+  /**
+   * 动作清单。
+   * 引擎里存的是「项目/严重程度」这个 ID（为了压缩体积），
+   * Service 已经按动作库解析成文本，页面直接用。
+   */
   actions: string[]
   /** 动作要点 */
   tip: string
+  /** 备注：综合强化日会写「用高一档强度，注意身体反应」，普通日为空 */
+  note: string
 }
 
 export interface MyAdvice {
-  /** 总体一句话 */
-  summary: string
-  list: Advice[]
+  /** 重点提升的项目（最多 3 个，真短板优先） */
+  focus: string[]
+  /** 短板清单（得分 < 60） */
+  shorts: ShortItem[]
+  /** 待提升项（60-79，短板不足 3 项时用来补） */
+  weaks: ShortItem[]
+  /** 四周计划 */
+  weeks: PlanWeek[]
+  /** 进阶说明 */
+  note: string
+  /** 免责声明 */
+  disclaimer: string
 }
 
 /** Service 契约 */

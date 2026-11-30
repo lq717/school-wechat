@@ -1,0 +1,3 @@
+<view class="radar-wrap">
+  <ec-canvas id="radar" canvas-id="radar" ec="{{ec}}"></ec-canvas>
+</view>

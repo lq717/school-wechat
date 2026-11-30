@@ -3,39 +3,63 @@
 <page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
 <block wx:if="{{view}}">
 
-  <view class="hero">
-    <view class="hero-top">
-      <text class="hero-date">{{view.date}}</text>
-      <text class="hero-batch">{{view.batch}}</text>
+  <!-- 一行小标题，只做上下文。不重复成绩页的评分大卡 -->
+  <view class="head">
+    <view class="head-left">
+      <text class="head-total">{{view.totalScoreText}}</text>
+      <text class="head-unit">分</text>
+      <text class="head-grade head-grade--{{view.gradeClass}}">{{view.grade}}</text>
     </view>
-    <view class="hero-main">
-      <text class="hero-score">{{view.totalScoreText}}</text>
-      <text class="hero-unit">分</text>
-      <text class="hero-grade hero-grade--{{view.gradeClass}}">{{view.grade}}</text>
-    </view>
-    <view class="hero-sub" wx:if="{{view.hasBeat}}">超过了 {{view.beatPercent}}% 的同学</view>
-    <view class="hero-sub" wx:else>样本太少，暂不做群体对比</view>
+    <text class="head-date">{{view.date}}</text>
   </view>
 
+  <!-- ① 历年总分趋势 -->
   <view class="card">
-    <view class="card-title">五维对比</view>
-    <view class="muted">深色是你，浅色是同性别平均</view>
-    <view class="dim" wx:for="{{view.dimensions}}" wx:key="name">
-      <view class="dim-head">
-        <text class="dim-name">{{item.name}}</text>
-        <text class="dim-val">{{item.mine}}</text>
-      </view>
-      <view class="bar">
-        <view class="bar-peer" style="width:{{item.peerWidth}}%"></view>
-        <view class="bar-mine" style="width:{{item.mineWidth}}%"></view>
-      </view>
+    <view class="card-head">
+      <text class="card-title">历年总分趋势</text>
+      <text class="card-sub">虚线为及格线</text>
     </view>
-    <view class="muted dim-note">维度分由单项得分平均而来，只表示强弱分布，不代表等级。</view>
+    <score-trend history="{{view.history}}" />
   </view>
 
+  <!-- ② 身体素质维度 -->
   <view class="card">
-    <view class="card-title">各项目档位</view>
-    <view class="item" wx:for="{{view.items}}" wx:key="name">
+    <view class="card-head">
+      <text class="card-title">身体素质维度</text>
+      <text class="card-sub">与同龄平均对比</text>
+    </view>
+    <dimension-radar dimensions="{{view.dimensions}}" />
+    <view class="legend">
+      <view class="lg-item"><view class="lg-dot lg-dot--mine"></view><text class="lg-txt">我的分数</text></view>
+      <view class="lg-item"><view class="lg-dot lg-dot--peer"></view><text class="lg-txt">同龄平均</text></view>
+    </view>
+    <view class="card-note">维度分由单项得分平均而来，只表示强弱分布，不代表等级。</view>
+  </view>
+
+  <!-- ③ 项目变化趋势 -->
+  <view class="card" wx:if="{{view.hasTrendTabs}}">
+    <view class="card-head">
+      <text class="card-title">项目变化趋势</text>
+      <text class="card-sub">{{view.activeTrend}}</text>
+    </view>
+    <scroll-view scroll-x class="tabs" enhanced show-scrollbar="{{false}}">
+      <view
+        class="tab {{view.activeTrend === item.name ? 'tab--on' : ''}}"
+        wx:for="{{view.itemTrends}}"
+        wx:key="name"
+        data-name="{{item.name}}"
+        bind:tap="switchTrend">{{item.name}}</view>
+    </scroll-view>
+    <score-trend history="{{view.activeTrendPoints}}" />
+  </view>
+
+  <!-- ④ 全部测试项目 -->
+  <view class="card" wx:if="{{view.hasItems}}">
+    <view class="card-head">
+      <text class="card-title">全部测试项目</text>
+      <text class="card-sub">共 {{view.allItems.length}} 项</text>
+    </view>
+    <view class="item" wx:for="{{view.allItems}}" wx:key="name">
       <view class="item-left">
         <text class="item-name">{{item.name}}</text>
         <text class="item-value">{{item.valueText}}</text>

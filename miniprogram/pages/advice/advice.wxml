@@ -1,31 +1,103 @@
 <impersonation-banner id="impersonation-banner" />
 <view class="advice-page">
-<page-state loading="{{loading}}" error="{{error}}" empty="{{empty}}" empty-text="这次体测没有需要专门补的项目" bind:retry="refresh">
+<page-state loading="{{loading}}" error="{{error}}" empty="{{empty}}" empty-text="各项都达标，保持现在的训练就好" bind:retry="refresh">
 <block wx:if="{{view}}">
 
-  <view class="summary-card">
-    <view class="summary-label">总体</view>
-    <view class="summary-text">{{view.summary}}</view>
+  <!-- ① 重点提升 -->
+  <view class="focus" wx:if="{{view.hasFocus}}">
+    <text class="focus-label">本周期重点</text>
+    <view class="focus-tags">
+      <text class="focus-tag" wx:for="{{view.focus}}" wx:key="*this">{{item}}</text>
+    </view>
   </view>
 
-  <view class="advice" wx:for="{{view.list}}" wx:key="item">
-    <view class="advice-head">
-      <text class="advice-item">{{item.item}}</text>
-      <text class="advice-score">{{item.scoreText}} 分</text>
-      <text class="sev sev--{{item.sevClass}}">{{item.severity}}</text>
+  <!-- ② 短板清单 -->
+  <view class="card" wx:if="{{view.hasShorts}}">
+    <view class="card-head">
+      <text class="card-title">短板清单</text>
+      <text class="card-sub">单项得分低于 60</text>
     </view>
-    <view class="advice-gap">{{item.gap}}</view>
-
-    <view class="advice-label">怎么练</view>
-    <view class="action" wx:for="{{item.actions}}" wx:for-item="act" wx:for-index="ai" wx:key="*this">
-      <text class="action-dot">{{ai + 1}}</text>
-      <text class="action-text">{{act}}</text>
+    <view class="row-item" wx:for="{{view.shorts}}" wx:key="item">
+      <view class="row-left">
+        <text class="row-name">{{item.item}}</text>
+        <text class="row-hint" wx:if="{{item.peerText}}">群体平均 {{item.peerText}} 分 · {{item.gapText}}</text>
+      </view>
+      <view class="row-right">
+        <text class="row-score">{{item.score}}</text>
+        <text class="sev sev--{{item.sevClass}}">{{item.severity}}</text>
+      </view>
     </view>
-
-    <view class="advice-tip">{{item.tip}}</view>
   </view>
 
-  <view class="foot-note">建议由规则引擎按短板项目和严重程度生成，仅作锻炼参考；有伤病请遵医嘱。</view>
+  <!-- ③ 待提升项 -->
+  <view class="card" wx:if="{{view.hasWeaks}}">
+    <view class="card-head">
+      <text class="card-title">待提升项</text>
+      <text class="card-sub">及格但偏弱</text>
+    </view>
+    <view class="row-item" wx:for="{{view.weaks}}" wx:key="item">
+      <view class="row-left">
+        <text class="row-name">{{item.item}}</text>
+        <text class="row-hint" wx:if="{{item.peerText}}">群体平均 {{item.peerText}} 分 · {{item.gapText}}</text>
+      </view>
+      <view class="row-right">
+        <text class="row-score">{{item.score}}</text>
+        <text class="sev sev--{{item.sevClass}}">{{item.severity}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ④ 四周训练计划 -->
+  <view class="card" wx:if="{{view.hasPlan}}">
+    <view class="card-head">
+      <text class="card-title">四周训练计划</text>
+      <text class="card-sub">{{view.activeStage}}</text>
+    </view>
+
+    <scroll-view scroll-x class="tabs" enhanced show-scrollbar="{{false}}">
+      <view
+        class="tab {{view.activeWeek === index ? 'tab--on' : ''}}"
+        wx:for="{{view.weeks}}"
+        wx:for-index="index"
+        wx:key="week"
+        data-idx="{{index}}"
+        bind:tap="switchWeek">
+        <text class="tab-week">{{item.label}}</text>
+        <text class="tab-stage">{{item.short}}</text>
+      </view>
+    </scroll-view>
+
+    <!-- 本周和上周的区别，必须显示，否则四周看起来一样 -->
+    <view class="week-note">
+      <text class="week-badge" wx:if="{{view.activeSetsAdd > 0}}">本周每组 +{{view.activeSetsAdd}} 组</text>
+      <text class="week-badge week-badge--flat" wx:else>基础组数</text>
+      <text class="week-note-txt">{{view.activeNote}}</text>
+    </view>
+
+    <view class="day" wx:for="{{view.activeDays}}" wx:key="day">
+      <view class="day-head">
+        <text class="day-no">第 {{item.day}} 次</text>
+        <text class="day-item">{{item.item}}</text>
+        <text class="sev sev--{{item.sevClass}}">{{item.severity}}</text>
+        <text class="day-min">约 {{item.minutes}} 分钟</text>
+      </view>
+      <view class="action" wx:for="{{item.actions}}" wx:for-item="act" wx:for-index="ai" wx:key="*this">
+        <view class="action-dot">{{ai + 1}}</view>
+        <text class="action-text">{{act}}</text>
+      </view>
+      <view class="day-note" wx:if="{{item.note}}">{{item.note}}</view>
+      <view class="day-tip">
+        <text class="tip-label">要点</text>
+        <text class="tip-txt">{{item.tip}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ⑤ 进阶说明 -->
+  <view class="note" wx:if="{{view.note}}">{{view.note}}</view>
+
+  <!-- ⑥ 免责声明 -->
+  <view class="disclaimer" wx:if="{{view.disclaimer}}">{{view.disclaimer}}</view>
 
 </block>
 </page-state>

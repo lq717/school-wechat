@@ -1,11 +1,97 @@
-.summary { padding: 24rpx 28rpx; background: #175348; color: #fff; }
-.summary-head { display: flex; justify-content: space-between; align-items: center; font-size: 28rpx; color: #d1e8e0; }
-.summary-grade { color: #fff; font-weight: 600; }
-.total { font-size: 72rpx; line-height: 1.15; font-weight: 600; margin: 6rpx 0 12rpx; font-variant-numeric: tabular-nums; }
-.total text { font-size: 25rpx; font-weight: 400; color: #d1e8e0; margin-left: 16rpx; }
-.score-parts { display: flex; justify-content: space-between; gap: 12rpx; color: #d1e8e0; font-size: 25rpx; }
-.context { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; min-height: 88rpx; padding: 0 28rpx; }
+/* ===== 综合评分卡 ===== */
+/*
+ * 评分卡。
+ * 原来是当「页头」做的（贴屏幕两侧、上圆角 0、只有下圆角），
+ * 跟下面 24rpx 内缩的指标卡/入口卡对不齐，上下看起来也不对称。
+ * 改成统一圆角的标准卡片。
+ */
+.hero {
+  padding: 32rpx 30rpx;
+  margin: 24rpx 24rpx 0;
+  background: linear-gradient(135deg, #1a9c8a 0%, #168676 55%, #12705f 100%);
+  color: #fff;
+  border-radius: 24rpx;
+  box-shadow: 0 8rpx 24rpx rgba(22, 134, 118, 0.18);
+}
+.hero--excellent { background: linear-gradient(135deg, #2ba88f 0%, #168676 55%, #0f6252 100%); }
+.hero--good { background: linear-gradient(135deg, #1a9c8a 0%, #168676 55%, #12705f 100%); }
+.hero--pass { background: linear-gradient(135deg, #2f6f9e 0%, #275f88 55%, #1f4e71 100%); }
+.hero--fail { background: linear-gradient(135deg, #c0554f 0%, #a8443f 60%, #8e3935 100%); }
+
+.hero-top { display: flex; justify-content: space-between; align-items: center; }
+.hero-year { font-size: 26rpx; color: #d6ece5; }
+.hero-badge {
+  font-size: 21rpx; padding: 4rpx 16rpx; border-radius: 999rpx;
+  background: rgba(255,255,255,.2); color: #fff;
+}
+
+.hero-body { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 16rpx; }
+.hero-left { flex: 1; min-width: 0; }
+.hero-main { display: flex; align-items: baseline; gap: 8rpx; }
+.hero-num {
+  font-size: 84rpx; line-height: 1.05; font-weight: 600;
+  font-variant-numeric: tabular-nums; letter-spacing: -2rpx;
+}
+.hero-unit { font-size: 24rpx; color: #d6ece5; }
+/* 总分评不出时显示「—」，用正常字号，84rpx 的破折号又细又长很怪 */
+.hero-num--empty { font-size: 56rpx; opacity: .75; }
+.hero-tags { display: flex; align-items: center; gap: 14rpx; margin-top: 2rpx; }
+.hero-grade {
+  font-size: 22rpx; padding: 5rpx 18rpx; border-radius: 999rpx;
+  background: rgba(255,255,255,.24); color: #fff;
+}
+.hero-delta { font-size: 22rpx; color: #ffe0a3; }
+
+/* 右侧排名：竖向叠放，和参考稿一致 */
+.hero-ranks { flex-shrink: 0; margin-left: 20rpx; padding-bottom: 6rpx; }
+.rank-line { display: flex; align-items: baseline; justify-content: space-between; gap: 14rpx; line-height: 1.75; }
+.rank-lab { font-size: 21rpx; color: rgba(255,255,255,.72); }
+.rank-val { font-size: 22rpx; color: #fff; font-variant-numeric: tabular-nums; }
+
+.hero-pending {
+  margin-top: 14rpx; font-size: 22rpx; color: #ffe0a3;
+  background: rgba(0,0,0,.12); border-radius: 10rpx; padding: 10rpx 14rpx;
+}
+
+.hero-parts {
+  display: flex; justify-content: space-between; gap: 12rpx;
+  margin-top: 18rpx; padding-top: 16rpx;
+  border-top: 1rpx solid rgba(255,255,255,.18);
+  font-size: 23rpx; color: #d6ece5; font-variant-numeric: tabular-nums;
+}
+
+/* ===== 身体指标三格 ===== */
+.metrics3 { display: flex; gap: 20rpx; padding: 20rpx 24rpx 0; margin-bottom: 8rpx; }
+.m3 {
+  flex: 1; min-width: 0; background: #fff; border-radius: 20rpx;
+  padding: 26rpx 20rpx; display: flex; flex-direction: column; gap: 12rpx;
+}
+.m3-lab { font-size: 22rpx; color: #8a969c; }
+.m3-val { display: flex; align-items: baseline; gap: 4rpx; }
+.m3-num { font-size: 36rpx; font-weight: 600; color: #203b36; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.m3-unit { font-size: 19rpx; color: #8a969c; }
+.m3-peer { font-size: 20rpx; color: #a3aeb2; }
+
+/* ===== 重点单项两格 ===== */
+.metrics2 { display: flex; flex-wrap: wrap; gap: 12rpx; padding: 12rpx 24rpx 20rpx; }
+.m2 {
+  flex: 1 1 44%; min-width: 0; background: #fff; border-radius: 16rpx;
+  padding: 20rpx 18rpx; display: flex; flex-direction: column; gap: 8rpx;
+}
+.m2-head { display: flex; justify-content: space-between; align-items: center; gap: 8rpx; }
+.m2-name { font-size: 22rpx; color: #576779; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m2-tier { font-size: 18rpx; padding: 2rpx 10rpx; border-radius: 6rpx; flex-shrink: 0; background: #eff3f0; color: #687971; }
+.m2-val { display: flex; align-items: baseline; gap: 4rpx; flex-wrap: wrap; }
+.m2-num { font-size: 34rpx; font-weight: 600; color: #203b36; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.m2-unit { font-size: 19rpx; color: #8a969c; }
+.m2-score { font-size: 19rpx; color: #168676; margin-left: 6rpx; }
+.m2-peer { font-size: 18rpx; color: #9aa7ab; }
+
+/* ===== 上下文行 ===== */
+.context { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; min-height: 88rpx; padding: 0 32rpx; }
 .context-primary { font-size: 29rpx; font-weight: 600; color: #1c3737; }
+
+/* ===== 明细表格 ===== */
 .table { background: #fff; }
 .table-heading,.item { display: flex; align-items: center; gap: 8rpx; margin: 0 24rpx; }
 .table-heading { font-size: 25rpx; color: #65796f; padding: 14rpx 0; border-bottom: 1rpx solid #e7ede9; }
@@ -24,13 +110,10 @@
 .danger { color: #b74747; background: #fff0f0; }
 .neutral { color: #687971; background: #eff3f0; }
 .bonus { display: block; font-size: 22rpx; color: #168676; }
-.calculation { padding: 12rpx 28rpx 20rpx; color: #60776d; line-height: 1.7; font-size: 25rpx; }
-.calculation-title { display: flex; align-items: center; justify-content: space-between; min-height: 80rpx; font-size: 28rpx; font-weight: 600; color: #476359; }
+
+/* ===== 单项评分标准弹层 ===== */
 .standards { padding: 36rpx 32rpx calc(32rpx + env(safe-area-inset-bottom)); }
 .standards-title { font-size: 34rpx; font-weight: 600; margin-bottom: 12rpx; }
 .standards-context,.standards-note { font-size: 27rpx; color: #60776d; line-height: 1.8; }
 .standards-scroll { max-height: 55vh; height: 600rpx; margin-top: 20rpx; }
-.standard-line { display: flex; justify-content: space-between; padding: 22rpx 0; border-bottom: 1rpx solid #edf1ee; font-size: 30rpx; }
-@media (max-width: 375px) {
-  .item { min-height: 48px; }
-}
+.standard-line { display: flex; justify-content: space-between; padding: 22rpx 0; border-bottom: 1rpx solid #edf1ee; font-size: 28rpx; color: #203b36; }

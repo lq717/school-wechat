@@ -1,7 +1,7 @@
 <impersonation-banner id="impersonation-banner" />
 <view class="results-page">
 <page-state loading="{{loading}}" error="{{error}}" empty="{{!reports.length}}" empty-text="暂无已发布体测成绩" bind:retry="refresh">
-<score-report report="{{selected}}">
+<score-report report="{{selected}}" compact>
   <view slot="context-action" class="record-switch" bind:tap="openRecordPicker" aria-role="button">切换记录 <t-icon name="chevron-down" size="26rpx" /></view>
 </score-report>
 <view class="entries" wx:if="{{selected.id}}">
