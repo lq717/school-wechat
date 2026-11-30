@@ -8,6 +8,7 @@ import { createAuth } from './auth'
 import { createAdmin } from './admin'
 import {createImpersonation} from './impersonation'
 import {createQueryPages} from './query-pages'
+import {createExemptions} from './exemptions'
 import {checkinStaff} from './models'
 import {createSlotBrowser} from './slot-browser'
 import { envelope, object, uuid, academicYear, bad } from './validation'
@@ -24,6 +25,7 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
   const impersonation=createImpersonation(pool,config.scope)
   const pages=createQueryPages(pool,crypto.open)
   const browseSlots=createSlotBrowser(pool,crypto.open)
+  const exemptions=createExemptions(pool)
   return {
     async dispatch(group:string,value:unknown,wechat?:WechatIdentity):Promise<ApiResult<unknown>>{
       try{
@@ -130,6 +132,9 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
               if(id&&!result.length)throw new BusinessError('NOT_FOUND','成绩不存在或尚未发布')
               return id?result[0]:result
             })
+          }else if(group==='exempt'){
+            // 学生与教师共用一组动作，权限在各动作内部单独校验。
+            data=await exemptions.dispatch(actor,action,args)
           }else bad('未知云函数')
         }
         return {success:true,data}

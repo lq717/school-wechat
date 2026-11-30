@@ -90,6 +90,13 @@
           arrow
           bind:click="bookings"
         />
+        <t-cell
+          title="免测审核"
+          description="{{pendingExemptions ? '待审核 ' + pendingExemptions + ' 条' : '暂无待审核申请'}}"
+          left-icon="file-add"
+          arrow
+          bind:click="exemptReview"
+        />
       </view>
     </page-state>
   </view>

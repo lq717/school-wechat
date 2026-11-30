@@ -1,0 +1,56 @@
+<view class="review-page">
+  <view class="toolbar">
+    <t-tabs value="{{status}}" bind:change="selectStatus">
+      <t-tab-panel wx:for="{{filters}}" wx:key="value" value="{{item.value}}" label="{{item.label}}" />
+    </t-tabs>
+    <t-tag wx:if="{{pendingTotal}}" theme="warning" variant="light">待审核 {{pendingTotal}} 条</t-tag>
+  </view>
+
+  <view wx:if="{{error}}" class="error-tip" bind:tap="refresh">{{error}}，点击重试</view>
+
+  <t-loading wx:if="{{loading}}" theme="circular" size="40rpx" text="加载中" />
+
+  <view wx:for="{{items}}" wx:key="id" class="item" data-id="{{item.id}}" bindtap="openDetail">
+    <view class="item-head">
+      <view class="item-name">{{item.studentName}} · {{item.studentNo}}</view>
+      <t-tag size="small" variant="light" theme="{{item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'danger' : item.status === 'withdrawn' ? 'default' : 'warning'}}">{{item.statusText}}</t-tag>
+    </view>
+    <view class="item-meta">{{item.college}} · {{item.className}}</view>
+    <view class="item-meta">{{item.roundName}} · {{item.academicYear}}</view>
+    <view class="item-attachments">附件 {{item.attachments.length}} 个</view>
+  </view>
+
+  <t-empty wx:if="{{!loading && !items.length}}" description="没有符合条件的申请" />
+
+  <view class="pager" wx:if="{{total > pageSize}}">
+    <t-button size="small" variant="outline" disabled="{{page <= 1 || loading}}" bind:tap="previous">上一页</t-button>
+    <text class="pager-text">{{page}} / {{pageCount}}</text>
+    <t-button size="small" variant="outline" disabled="{{page * pageSize >= total || loading}}" bind:tap="next">下一页</t-button>
+  </view>
+
+  <t-popup visible="{{detailVisible}}" placement="bottom" close-on-overlay-click bind:visible-change="onDetailVisibleChange">
+    <view class="sheet" wx:if="{{detail}}">
+      <view class="sheet-head">
+        <view class="sheet-title">{{detail.studentName}} · {{detail.studentNo}}</view>
+        <t-icon name="close" size="40rpx" bind:tap="closeDetail" />
+      </view>
+      <view class="sheet-row">学院班级：{{detail.college}} · {{detail.className}}</view>
+      <view class="sheet-row">体测轮次：{{detail.roundName}} · {{detail.academicYear}}</view>
+      <view class="sheet-row">申请原因：{{detail.reasonText}}</view>
+      <view class="sheet-row">提交时间：{{detail.submittedAt}}</view>
+      <view class="sheet-row" wx:if="{{detail.reviewReason}}">审核说明：{{detail.reviewReason}}</view>
+
+      <view class="sheet-subtitle">证明材料</view>
+      <view wx:for="{{detail.attachments}}" wx:key="id" class="attachment" data-url="{{item.url}}" data-kind="{{item.kind}}" bindtap="previewAttachment">
+        <t-icon name="{{item.kind === 'pdf' ? 'file-pdf' : 'image'}}" size="36rpx" />
+        <view class="attachment-name">{{item.fileName}}</view>
+      </view>
+      <t-empty wx:if="{{!detail.attachments.length}}" description="无附件" />
+
+      <view wx:if="{{detail.status === 'pending'}}" class="sheet-actions">
+        <t-button theme="danger" variant="outline" loading="{{reviewing}}" bind:tap="reject">驳回</t-button>
+        <t-button theme="primary" loading="{{reviewing}}" bind:tap="approve">通过</t-button>
+      </view>
+    </view>
+  </t-popup>
+</view>

@@ -3,6 +3,7 @@ import type { MutationResult } from './booking'
 import type { BackendAuthService, TestRound } from './auth'
 import type { AdminContact } from '../miniprogram/models/support'
 import type { AdministrationService, ManagementReadService } from './administration'
+import type { ExemptService } from './exemption'
 
 // 推导而非复制 Service 的所有方法签名，避免前端修改后契约静默漂移。
 type Methods<T> = {
@@ -15,11 +16,12 @@ export interface ServiceContracts {
   appointment: Methods<AppointmentService>
   fitness: Methods<ResultService>
   admin: Methods<AdminService & AdministrationService & ManagementReadService & {
-    createRound(input: { name: string; academicYear: string }): Promise<TestRound>
+    createRound(input: { name: string; academicYear: string; sequence?: number }): Promise<TestRound>
     getRounds(): Promise<TestRound[]>
     setAdminContact(input: AdminContact): Promise<AdminContact>
   }>
   checkin: Pick<Methods<AdminService>, 'findCredential' | 'changeBooking'>
+  exempt: Methods<ExemptService>
 }
 export type AppointmentCommand =
   | { action: 'createBooking'; input: { slotId: string; requestId: string } }
