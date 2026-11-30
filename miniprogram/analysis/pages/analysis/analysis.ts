@@ -1,7 +1,7 @@
-import { analysisService } from '../../services/analysis.service'
-import { loadResource, invalidateResource } from '../../utils/resource'
-import type { MyAnalysis, HistoryPoint } from '../../models/analysis'
-import { routes } from '../../utils/navigation'
+import { analysisService } from '../../../services/analysis.service'
+import { loadResource, invalidateResource } from '../../../utils/resource'
+import type { MyAnalysis, HistoryPoint } from '../../../models/analysis'
+import { routes } from '../../../utils/navigation'
 
 /**
  * 不算「测试项目」的项：身高、体重、BMI。

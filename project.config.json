@@ -52,6 +52,26 @@
       {
         "type": "file",
         "value": "assets/images/access-background.png"
+      },
+      {
+        "type": "suffix",
+        "value": ".map"
+      },
+      {
+        "type": "file",
+        "value": "miniprogram_npm/tdesign-miniprogram/.wechatide.ib.json"
+      },
+      {
+        "type": "folder",
+        "value": "assets/fonts"
+      },
+      {
+        "type": "folder",
+        "value": "miniprogram_npm/tdesign-miniprogram/miniprogram_npm/marked"
+      },
+      {
+        "type": "suffix",
+        "value": ".ts"
       }
     ],
     "include": []

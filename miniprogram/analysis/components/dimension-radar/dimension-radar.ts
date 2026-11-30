@@ -1,6 +1,6 @@
 import * as echarts from '../ec-canvas/echarts'
 import type { EChartsInstance } from '../ec-canvas/echarts'
-import type { DimensionScore } from '../../models/analysis'
+import type { DimensionScore } from '../../../models/analysis'
 
 /**
  * 五维雷达图（ECharts + ec-canvas）。

@@ -2,8 +2,8 @@
   "navigationBarTitleText": "数据分析",
   "usingComponents": {
     "page-state": "/components/page-state/page-state",
-    "dimension-radar": "/components/dimension-radar/dimension-radar",
-    "score-trend": "/components/score-trend/score-trend",
+    "dimension-radar": "/analysis/components/dimension-radar/dimension-radar",
+    "score-trend": "/analysis/components/score-trend/score-trend",
     "impersonation-banner": "/components/impersonation-banner/impersonation-banner",
     "t-button": "tdesign-miniprogram/button/button"
   }

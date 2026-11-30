@@ -1,6 +1,6 @@
-import { analysisService } from '../../services/analysis.service'
-import { loadResource, invalidateResource } from '../../utils/resource'
-import type { MyAdvice, PlanDay, PlanWeek, ShortItem } from '../../models/analysis'
+import { analysisService } from '../../../services/analysis.service'
+import { loadResource, invalidateResource } from '../../../utils/resource'
+import type { MyAdvice, PlanDay, PlanWeek, ShortItem } from '../../../models/analysis'
 
 /** 严重程度 → 样式类 */
 const SEV_CLASS: Record<string, string> = {

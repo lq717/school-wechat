@@ -11,9 +11,7 @@
     "pages/result-detail/result-detail",
     "pages/profile/profile",
     "pages/identity/identity",
-        "pages/guide/guide",
-    "pages/analysis/analysis",
-    "pages/advice/advice"
+    "pages/guide/guide"
   ],
   "subPackages": [
     {
@@ -23,6 +21,13 @@
         "pages/bookings/bookings",
         "pages/checkin/checkin",
         "pages/accounts/accounts"
+      ]
+    },
+    {
+      "root": "analysis",
+      "pages": [
+        "pages/analysis/analysis",
+        "pages/advice/advice"
       ]
     }
   ],

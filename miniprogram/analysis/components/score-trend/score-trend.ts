@@ -1,6 +1,6 @@
 import * as echarts from '../ec-canvas/echarts'
 import type { EChartsInstance } from '../ec-canvas/echarts'
-import type { HistoryPoint } from '../../models/analysis'
+import type { HistoryPoint } from '../../../models/analysis'
 
 /**
  * 历年总分折线图（ECharts + ec-canvas）。
