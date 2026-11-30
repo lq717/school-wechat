@@ -2,3 +2,10 @@
 page { --td-picker-bg-color: #f3f5f6; --td-picker-item-font-size: 32rpx; --td-picker-item-color: #738079; --td-picker-item-active-color: #175348; --td-picker-title-color: #203b36; --td-picker-confirm-color: #168676; }
 .record-switch { font-size: 26rpx; color: #168676; display: flex; align-items: center; gap: 8rpx; min-height: 88rpx; }
 .updated-at { font-size: 24rpx; color: #6b7e76; text-align: center; padding-bottom: 28rpx; }
+
+/* 两个入口：数据分析 / 提升建议。并排两列，点击进入对应页面。 */
+.entries { display: flex; gap: 20rpx; padding: 0 24rpx 24rpx; }
+.entry { flex: 1; display: flex; align-items: center; gap: 12rpx; background: #fff; border-radius: 20rpx; padding: 28rpx 24rpx; }
+.entry-body { flex: 1; display: flex; flex-direction: column; gap: 8rpx; }
+.entry-title { font-size: 30rpx; font-weight: 600; color: #172b4d; }
+.entry-desc { font-size: 22rpx; color: #76868a; }

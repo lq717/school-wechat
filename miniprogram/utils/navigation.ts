@@ -9,6 +9,8 @@ export const routes = {
   profile: '/pages/profile/profile',
   identity: '/pages/identity/identity',
   guide: '/pages/guide/guide',
+  analysis: '/pages/analysis/analysis',
+  advice: '/pages/advice/advice',
 }
 const tabs: string[] = [routes.home, routes.sessions, routes.results, routes.profile]
 // 每个 Tab 页拥有独立组件实例，显示时只同步该页的导航状态。

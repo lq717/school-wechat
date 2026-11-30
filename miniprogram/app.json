@@ -11,7 +11,9 @@
     "pages/result-detail/result-detail",
     "pages/profile/profile",
     "pages/identity/identity",
-    "pages/guide/guide"
+        "pages/guide/guide",
+    "pages/analysis/analysis",
+    "pages/advice/advice"
   ],
   "subPackages": [
     {

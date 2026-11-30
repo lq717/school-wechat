@@ -1,0 +1,54 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="analysis-page">
+<page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
+<block wx:if="{{view}}">
+
+  <view class="hero">
+    <view class="hero-top">
+      <text class="hero-date">{{view.date}}</text>
+      <text class="hero-batch">{{view.batch}}</text>
+    </view>
+    <view class="hero-main">
+      <text class="hero-score">{{view.totalScoreText}}</text>
+      <text class="hero-unit">分</text>
+      <text class="hero-grade hero-grade--{{view.gradeClass}}">{{view.grade}}</text>
+    </view>
+    <view class="hero-sub" wx:if="{{view.hasBeat}}">超过了 {{view.beatPercent}}% 的同学</view>
+    <view class="hero-sub" wx:else>样本太少，暂不做群体对比</view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">五维对比</view>
+    <view class="muted">深色是你，浅色是同性别平均</view>
+    <view class="dim" wx:for="{{view.dimensions}}" wx:key="name">
+      <view class="dim-head">
+        <text class="dim-name">{{item.name}}</text>
+        <text class="dim-val">{{item.mine}}</text>
+      </view>
+      <view class="bar">
+        <view class="bar-peer" style="width:{{item.peerWidth}}%"></view>
+        <view class="bar-mine" style="width:{{item.mineWidth}}%"></view>
+      </view>
+    </view>
+    <view class="muted dim-note">维度分由单项得分平均而来，只表示强弱分布，不代表等级。</view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">各项目档位</view>
+    <view class="item" wx:for="{{view.items}}" wx:key="name">
+      <view class="item-left">
+        <text class="item-name">{{item.name}}</text>
+        <text class="item-value">{{item.valueText}}</text>
+      </view>
+      <view class="item-right">
+        <text class="tier tier--{{item.tierClass}}">{{item.tier}}</text>
+        <text class="item-score">{{item.scoreText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <t-button theme="primary" block size="large" bind:tap="goAdvice">查看提升建议</t-button>
+
+</block>
+</page-state>
+</view>

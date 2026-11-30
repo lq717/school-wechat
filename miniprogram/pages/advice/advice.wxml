@@ -1,0 +1,32 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="advice-page">
+<page-state loading="{{loading}}" error="{{error}}" empty="{{empty}}" empty-text="这次体测没有需要专门补的项目" bind:retry="refresh">
+<block wx:if="{{view}}">
+
+  <view class="summary-card">
+    <view class="summary-label">总体</view>
+    <view class="summary-text">{{view.summary}}</view>
+  </view>
+
+  <view class="advice" wx:for="{{view.list}}" wx:key="item">
+    <view class="advice-head">
+      <text class="advice-item">{{item.item}}</text>
+      <text class="advice-score">{{item.scoreText}} 分</text>
+      <text class="sev sev--{{item.sevClass}}">{{item.severity}}</text>
+    </view>
+    <view class="advice-gap">{{item.gap}}</view>
+
+    <view class="advice-label">怎么练</view>
+    <view class="action" wx:for="{{item.actions}}" wx:for-item="act" wx:for-index="ai" wx:key="*this">
+      <text class="action-dot">{{ai + 1}}</text>
+      <text class="action-text">{{act}}</text>
+    </view>
+
+    <view class="advice-tip">{{item.tip}}</view>
+  </view>
+
+  <view class="foot-note">建议由规则引擎按短板项目和严重程度生成，仅作锻炼参考；有伤病请遵医嘱。</view>
+
+</block>
+</page-state>
+</view>
