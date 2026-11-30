@@ -72,6 +72,28 @@ STANDARDS = os.path.join(BASE, "data", "standards.json")
 OUT_DIR = os.path.join(BASE, "data", "export")
 
 GRADE_ORDER = ["优秀", "良好", "及格", "不及格", "无法评定"]
+
+# ★ 五个体质维度 —— 小程序要画雷达图（参考稿里的「身体素质维度」）
+#   每个维度由若干单项得分平均而来，权重相同。
+#   这是**派生指标**，不做等级判定，只用于展示"哪方面强哪方面弱"。
+DIMENSIONS = {
+    "速度": ["50米跑"],
+    "力量": ["立定跳远", "引体向上", "一分钟仰卧起坐"],
+    "耐力": ["800米跑", "1000米跑"],
+    "柔韧": ["坐位体前屈"],
+    "心肺": ["肺活量"],
+}
+
+
+def dimension_scores(detail):
+    """从明细算五个维度分（没测的维度不出现）。"""
+    out = {}
+    for dim, items in DIMENSIONS.items():
+        vals = [detail[p]["score"] for p in items
+                if p in detail and detail[p].get("score") is not None]
+        if vals:
+            out[dim] = round(sum(vals) / len(vals), 1)
+    return out
 # 单项档位（不含「无法评定」—— 单项只要有成绩就有分）
 ITEM_TIERS = ["优秀", "良好", "及格", "不及格"]
 
@@ -311,11 +333,72 @@ def build_aggregate(S, ana, std, plans):
         "数据缺口": (ana or {}).get("skip_stats"),
         # 同性别同项目的分位数 —— 前端做「同性别排名」用这个，不要出个人名次
         "群体基准": _build_baseline(score_by_gender, tot),
+        # 五维度的群体平均 —— 跟个人雷达图对比用
+        "群体维度": _build_dimensions(S),
+        # 按批次聚合 —— 画「成绩趋势变化」用
+        "历年趋势": _build_yearly(S),
         # 短板分级（来自方案文件，没有方案就不给）
         "短板分级": _build_severity(plans),
         # 训练方案覆盖情况
         "训练方案": _build_plan_summary(plans),
     }
+
+
+def _build_dimensions(S):
+    """五维度的群体平均分（分性别 + 全体）。
+
+    ★ 小程序画雷达图时，个人曲线要和群体平均对比
+      （参考稿里就是「我的分数 / 同龄中位数」两条线）。
+    """
+    from collections import defaultdict
+    acc = defaultdict(lambda: defaultdict(list))
+    for s in S:
+        d = dimension_scores(s.get("明细") or {})
+        sex = s.get("性别")
+        for dim, v in d.items():
+            acc[sex][dim].append(v)
+            acc["全体"][dim].append(v)
+    out = {"说明": "五个维度的群体平均分，跟个人雷达图对比用"}
+    for sex in ("男", "女", "全体"):
+        if sex not in acc:
+            continue
+        out[sex] = {}
+        for dim in DIMENSIONS:
+            vals = acc[sex].get(dim) or []
+            if vals:
+                out[sex][dim] = round(sum(vals) / len(vals), 1)
+    return out
+
+
+def _build_yearly(S):
+    """按测试日期聚合，用于画成绩趋势。
+
+    ★ 只有一批数据时这个数组只有一条 —— 前端要处理这种退化情况
+      （别画成一条孤零零的柱子）。
+    """
+    from collections import defaultdict
+    by_date = defaultdict(list)
+    for s in S:
+        d = str(s.get("测试日期") or "")[:10]
+        if d:
+            by_date[d].append(s)
+    rows = []
+    for d in sorted(by_date):
+        grp = by_date[d]
+        rated = [x for x in grp if x.get("等级") != "无法评定"]
+        passed = sum(1 for x in rated
+                     if x.get("等级") in ("优秀", "良好", "及格"))
+        tots = [x.get("总分") for x in grp if x.get("总分") is not None]
+        grades = Counter(x.get("等级") for x in grp)
+        rows.append({
+            "测试日期": d,
+            "人数": len(grp),
+            "可评定人数": len(rated),
+            "及格率": round(passed * 100.0 / max(1, len(rated)), 1),
+            "平均分": round(sum(tots) / max(1, len(tots)), 1) if tots else None,
+            "等级分布": {g: grades.get(g, 0) for g in GRADE_ORDER},
+        })
+    return {"说明": "按测试日期聚合；只有一批时只有一条", "批次": rows}
 
 
 def _build_baseline(score_by_gender, tot):
@@ -477,6 +560,11 @@ def build_students(S, plans):
             "已测权重": s.get("已测权重"),
             "无法评定原因": s.get("无法评定原因"),
             "各项目": detail,
+            # ★ 五维得分（雷达图用）
+            #   注意：这里要传 analysis 的「明细」（键叫 score），
+            #   不是上面拼出来的 detail（键叫「得分」）——
+            #   传错了会得到空维度。
+            "维度": dimension_scores(s.get("明细") or {}),
             # ★ 单项达标分析：每项落在哪个档
             "单项档位": tiers,
             # 短板（带严重程度）
