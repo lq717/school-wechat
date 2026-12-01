@@ -56,7 +56,12 @@ export interface MyAnalysis {
   date: string
   batch: string
   sex: '男' | '女'
-  collegeYear: number
+  /**
+   * 年级 1-4。
+   * 分析数据源只有「年级组 g12 / g34」，没有具体年级时给 null，
+   * 页面不使用这个字段，仅保留类型完整性。
+   */
+  collegeYear: 1 | 2 | 3 | 4 | null
   /** 总分（含加分，上限 120）；null = 评不出 */
   totalScore: number | null
   grade: string
