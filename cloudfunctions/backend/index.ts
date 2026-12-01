@@ -61,12 +61,14 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
               default:bad('未知身份操作')
             }
           }else if(group==='admin'||group==='checkin'){
+            if(group==='admin'&&['getExemptionPage','getExemptionDetail','reviewExemption'].includes(action))return {success:true,data:await exemptions.dispatch(actor,action,args)}
             if(group==='admin'&&action==='getSessionOptionPage'){checkinStaff(actor);return {success:true,data:await pages.sessionOptions(args[0])}}
             if(group==='admin'&&action==='getWorkbenchPage'){checkinStaff(actor);return {success:true,data:await pages.workbench(args[0])}}
             if(group==='checkin'&&!['findCredential','changeBooking','getSessions','getBookingPage'].includes(action))bad('未知签到操作')
             data=await admin.dispatch(actor,action,args)
           }else if(group==='appointment'){
             const person=studentId(actor)
+            if(['getExemptRounds','submitExemption','withdrawExemption','getMyExemptions'].includes(action))return {success:true,data:await exemptions.dispatch(actor,action,args)}
             if(action==='getSlotBrowser')return {success:true,data:await browseSlots(person,args[0])}
             if(action==='getBookingPage')return {success:true,data:await pages.bookings(person,args[0])}
             if(['getSlots','getSlot'].includes(action)){
@@ -132,9 +134,6 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
               if(id&&!result.length)throw new BusinessError('NOT_FOUND','成绩不存在或尚未发布')
               return id?result[0]:result
             })
-          }else if(group==='exempt'){
-            // 学生与教师共用一组动作，权限在各动作内部单独校验。
-            data=await exemptions.dispatch(actor,action,args)
           }else bad('未知云函数')
         }
         return {success:true,data}

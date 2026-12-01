@@ -16,7 +16,7 @@ export interface ExemptReviewInput {
 }
 
 export const exemptService = {
-  page: (query: ExemptPageQuery) => callCloud<ExemptPage>('exempt', 'getExemptionPage', [query]),
-  detail: (id: string) => callCloud<ExemptApplication>('exempt', 'getExemptionDetail', [id]),
-  review: (input: ExemptReviewInput) => callCloud<ExemptApplication>('exempt', 'reviewExemption', [input]),
+  page: (query: ExemptPageQuery) => callCloud<ExemptPage>('admin', 'getExemptionPage', [query]),
+  detail: (id: string) => callCloud<ExemptApplication>('admin', 'getExemptionDetail', [id]),
+  review: (input: ExemptReviewInput) => callCloud<ExemptApplication>('admin', 'reviewExemption', [input]),
 }

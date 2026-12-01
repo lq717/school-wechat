@@ -252,7 +252,7 @@ async function withdraw(c: SqlClient, actor: Actor, input: unknown): Promise<voi
  * 现有 report_items 的 CHECK 不允许 exempt 携带 score，因此 60 分只能落在报告级。
  */
 async function applyExemptReport(c: SqlClient, actor: Actor, application: Row): Promise<void> {
-  const student = (await c.query('SELECT * FROM fitness.students WHERE id=$1', [application.student_id])).rows[0]
+  const student = (await c.query('SELECT * FROM fitness.students WHERE id=$1 FOR UPDATE', [application.student_id])).rows[0]
   if (!student) throw new BusinessError('NOT_FOUND', '学生信息不存在')
   const sex = String(student.sex || '')
   const collegeYear = student.college_year === null ? 0 : Number(student.college_year)
@@ -260,20 +260,18 @@ async function applyExemptReport(c: SqlClient, actor: Actor, application: Row): 
     throw new BusinessError('EXEMPT_PROFILE_INCOMPLETE', '学生性别或年级信息缺失，无法生成免测成绩')
   }
 
-  let batch = (await c.query(
-    "SELECT * FROM fitness.result_batches WHERE round_id=$1 AND kind='exempt'", [application.round_id])).rows[0]
-  if (!batch) {
-    const round = (await c.query('SELECT * FROM fitness.test_rounds WHERE id=$1', [application.round_id])).rows[0]
-    if (!round) throw new BusinessError('NOT_FOUND', '体测轮次不存在')
-    const batchId = randomUUID()
-    const now = new Date(await dbNow(c))
-    await c.query(
-      "INSERT INTO fitness.result_batches(id,name,academic_year_start,test_date,published,published_at," +
-      "published_by,created_by,round_id,kind) VALUES($1,$2,$3,$4,true,$5,$6,$6,$7,'exempt')",
-      [batchId, String(round.name) + ' 免测认定', Number(round.academic_year_start), shanghaiDay(), now,
-        actor.accountId, application.round_id])
-    batch = { id: batchId }
-  }
+  const round = (await c.query('SELECT * FROM fitness.test_rounds WHERE id=$1', [application.round_id])).rows[0]
+  if (!round) throw new BusinessError('NOT_FOUND', '体测轮次不存在')
+  const now = new Date(await dbNow(c))
+  // Upsert locks the shared batch, including concurrent first approvals for this round.
+  const batch = (await c.query(
+    "INSERT INTO fitness.result_batches(id,name,academic_year_start,test_date,published,published_at," +
+    "published_by,created_by,round_id,kind) VALUES($1,$2,$3,$4,true,$5,$6,$6,$7,'exempt')" +
+    " ON CONFLICT (round_id) WHERE kind='exempt' DO UPDATE SET published=true," +
+    "published_at=EXCLUDED.published_at,published_by=EXCLUDED.published_by," +
+    "version=fitness.result_batches.version+1,updated_at=clock_timestamp() RETURNING id",
+    [randomUUID(), String(round.name) + ' 免测认定', Number(round.academic_year_start), shanghaiDay(now.getTime()), now,
+      actor.accountId, application.round_id])).rows[0]
 
   const existing = (await c.query(
     'SELECT id FROM fitness.fitness_reports WHERE batch_id=$1 AND student_id=$2',
@@ -305,10 +303,15 @@ async function applyExemptReport(c: SqlClient, actor: Actor, application: Row): 
   }
 
   // 免测学生不再占用场次名额，释放给其他同学。
-  await c.query(
+  const cancelled = (await c.query(
     "UPDATE fitness.bookings SET status='cancelled',version=version+1,updated_at=clock_timestamp()" +
-    " WHERE student_id=$1 AND round_id=$2 AND status='reserved'",
-    [application.student_id, application.round_id])
+    " WHERE student_id=$1 AND round_id=$2 AND status='reserved' RETURNING id,session_id",
+    [application.student_id, application.round_id])).rows
+  for (const booking of cancelled) {
+    await c.query(
+      "INSERT INTO fitness.booking_events(id,booking_id,actor_id,action,from_session_id,to_session_id,details) VALUES($1,$2,$3,'cancel',$4,$4,$5)",
+      [randomUUID(), booking.id, actor.accountId, booking.session_id, JSON.stringify({reason:'approved_exemption',applicationId:application.id})])
+  }
 }
 
 async function review(c: SqlClient, actor: Actor, input: unknown): Promise<string> {

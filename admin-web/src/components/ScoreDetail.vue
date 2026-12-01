@@ -24,7 +24,8 @@ const columns = [
     :footer="false"
     @close="$emit('update:visible', false)"
     ><template v-if="record && assessment"
-      ><div class="detail-grid">
+      ><t-alert v-if="assessment.recognitionText" theme="info" :message="assessment.recognitionText" />
+      <div class="detail-grid">
         <div>
           <label>学生</label>{{ record.student.name }} ·
           {{ record.student.studentNo }}

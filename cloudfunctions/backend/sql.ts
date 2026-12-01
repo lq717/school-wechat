@@ -100,6 +100,9 @@ export function createPgBookingStore(pool: SqlPool, cipher: { seal(value:string)
         const row = (await client.query("SELECT * FROM fitness.bookings WHERE student_id=$1 AND round_id=$2 AND status IN ('reserved','checked_in')",[studentId,roundId])).rows[0]
         return row ? bookingRecord(row) : null
       },
+      async hasApprovedExemption(studentId,roundId) {
+        return (await client.query("SELECT 1 FROM fitness.exempt_applications WHERE student_id=$1 AND round_id=$2 AND status='approved'",[studentId,roundId])).rows.length>0
+      },
       async countOccupied(id) {
         return Number((await client.query("SELECT count(*) AS n FROM fitness.bookings WHERE session_id=$1 AND status <> 'cancelled'",[id])).rows[0].n)
       },

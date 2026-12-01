@@ -13,15 +13,14 @@ type Methods<T> = {
 }
 export interface ServiceContracts {
   auth: Methods<BackendAuthService & { getAdminContact(): Promise<AdminContact> }>
-  appointment: Methods<AppointmentService>
+  appointment: Methods<AppointmentService & Pick<ExemptService, 'getExemptRounds' | 'submitExemption' | 'withdrawExemption' | 'getMyExemptions'>>
   fitness: Methods<ResultService>
-  admin: Methods<AdminService & AdministrationService & ManagementReadService & {
+  admin: Methods<AdminService & AdministrationService & ManagementReadService & Pick<ExemptService, 'getExemptionPage' | 'getExemptionDetail' | 'reviewExemption'> & {
     createRound(input: { name: string; academicYear: string; sequence?: number }): Promise<TestRound>
     getRounds(): Promise<TestRound[]>
     setAdminContact(input: AdminContact): Promise<AdminContact>
   }>
   checkin: Pick<Methods<AdminService>, 'findCredential' | 'changeBooking'>
-  exempt: Methods<ExemptService>
 }
 export type AppointmentCommand =
   | { action: 'createBooking'; input: { slotId: string; requestId: string } }

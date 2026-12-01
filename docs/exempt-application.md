@@ -87,7 +87,7 @@ wx.chooseMedia（图片）/ wx.chooseMessageFile（PDF）
   ↓ 客户端预校验：≤5 个、单个 ≤10MB、pdf/jpg/png
 wx.cloud.uploadFile  cloudPath = exempt/{studentId}/{timestamp}-{n}.{ext}
   ↓ fileID
-submitExemption → 服务端二次校验：fileID 必须包含 /exempt/{当前学生}/、MIME 白名单、大小与数量
+submitExemption → 服务端二次校验：fileID 的首两段必须为 exempt/{当前学生}、MIME 白名单、大小与数量
   ↓
 审核端 getExemptionDetail → 云函数用 @cloudbase/node-sdk getTempFileURL 签发 5 分钟临时链接
 ```
@@ -97,16 +97,18 @@ submitExemption → 服务端二次校验：fileID 必须包含 /exempt/{当前�
 ## 6. 审核事务（approve 分支）
 
 1. `administrator(actor)` 校验
-2. `SELECT ... FOR UPDATE` 锁申请行，校验 `version`
+2. `SELECT ... FOR UPDATE` 锁申请行，校验 `version`；通过审核还锁学生行，与成绩导入和预约共用串行边界
 3. 取学生 `sex` / `college_year`，缺任一报 `EXEMPT_PROFILE_INCOMPLETE`
-4. 找/建 `kind='exempt'` 批次（`published=true`，`published_by=审核人`，`round_id` 关联轮次）
+4. 原子复用/创建 `kind='exempt'` 批次（`published=true`，`published_by=审核人`，`round_id` 关联轮次）
 5. 插入 `fitness_reports`（`source='exempt'`，60/0/60，及格）；同批次同学籍已存在则报 `EXEMPT_REPORT_EXISTS`
 6. **再次校验该轮次是否已有 `source='import'` 的成绩**——提交到审核之间可能已导入成绩，冲突则报 `EXEMPT_HAS_REPORT` 并回滚
 7. 插入 8 行 `report_items`（身高、体重、肺活量、50 米、坐位体前屈、立定跳远 + 按性别的力量/耐力项），全部 `exempt`
-8. 取消该生在该轮次的 `reserved` 预约，释放场次名额
+8. 取消该生在该轮次的 `reserved` 预约，释放场次名额，写取消审计事件；预约服务拒绝已获批免测学生再次预约该轮次
 9. 更新申请状态与理由，写 `exempt_events`
 
-## 7. 接口清单（云函数组 `exempt`）
+## 7. 接口清单（复用现有五个云函数）
+
+学生动作通过 `appointment`，教师动作通过 `admin` 调用；不新增 `exempt` 云函数或 HTTP 路由。各动作仍执行学生归属或管理员角色校验。
 
 | 动作 | 调用方 | 权限 |
 | --- | --- | --- |
@@ -131,44 +133,30 @@ submitExemption → 服务端二次校验：fileID 必须包含 /exempt/{当前�
 ## 9. 已知限制
 
 1. **微信订阅消息未接入**：`requestSubscribeMessage` 与云函数 `subscribeMessage.send` 需要小程序后台配置模板 ID，本次只实现站内角标（`pendingTotal`）。
-2. **历史批次无 `round_id`**：升级前的 `result_batches` 记录 `round_id` 为空，「该轮次是否已有正常成绩」对历史数据判断不到，仅对新数据生效。
+2. **历史批次无 `round_id`**：升级前的 `result_batches` 记录 `round_id` 为空，不能自动判断所属轮次，须由管理员核实后补关联。新成绩导入必须选择所属轮次并校验学年；确认导入再次检查该轮次是否已认定免测。旧导入预览没有轮次时须重新预览。
 3. **附件大小由客户端上报**：服务端未对云存储对象做 stat 校验，理论上可绕过大小限制（仍受 MIME 与路径前缀约束）。
 4. **PDF 预览依赖 `wx.openDocument`**：需要在真机验证临时链接可下载。
 5. **未接入学院级数据隔离**：当前所有 `administrator` 都能看到全部申请；需求文档中的「学院管理员仅见本院」属于后续角色改造，不在本次范围。
 
-## 10. 验收清单
+## 10. 回归验证与复跑
 
-已在本地 PostgreSQL 17.4 上跑通 `cloudfunctions/scripts/_smoke_exempt.cjs`，**25 项全部通过**（2026-11-30）：
+2026-12-01 评审修复覆盖以下链路：
 
-| # | 验收项 | 结果 |
-| --- | --- | --- |
-| 1 | 空库执行迁移 0001–0008 建全表 | ✅ 26 张表 |
-| 2 | 大三学生可见当前学年全部轮次（grade 反推正确） | ✅ |
-| 3 | 大四学生无轮次（大四不体测） | ✅ 返回 0 条 |
-| 4 | 无附件提交被拒 | ✅ `INVALID_ARGUMENT` |
-| 5 | 他人目录 fileID 被拒 | ✅ `INVALID_ARGUMENT` |
-| 6 | 正常提交成功，附件 fileID 不下发前端 | ✅ |
-| 7 | 同一轮次重复提交被拒 | ✅ `EXEMPT_DUPLICATE` |
-| 8 | 待审可撤回、撤回后可重新提交 | ✅ |
-| 9 | 管理端待审计数正确 | ✅ `pendingTotal=1` |
-| 10 | 学生无法调用审核接口 | ✅ `FORBIDDEN` |
-| 11 | 审核通过生成 `source='exempt'` 报告 | ✅ |
-| 12 | 总分 60 / 加分 0 / 等级及格 / `exempt-60` | ✅ |
-| 13 | 写入 8 个测试项且全部 `exempt`、单项分为 NULL | ✅ |
-| 14 | 免测认定批次自动创建且 `published=true` | ✅ |
-| 15 | 学生成绩页能查到（仅取 published 批次） | ✅ |
-| 16 | 重复审核被拒 | ✅ `EXEMPT_STATE_CONFLICT` |
-| 17 | 学生端能看到已通过与已撤回记录 | ✅ |
-| 18 | 该轮已有成绩时提交被拒 | ✅ `EXEMPT_HAS_REPORT` |
-| 19 | 提交后才导入成绩，审核时被拦截 | ✅ `EXEMPT_HAS_REPORT` |
-| 20 | 审核通过自动取消该轮 `reserved` 预约 | ✅ `cancelled` |
+- 三端 Service 使用现有 `appointment` / `admin` 函数；身份解析后校验学生归属和管理员权限。
+- 通过审核生成报告级 60 分，并通过成绩 API 返回 `source` / `scoringVersion`。共用评分器仅对服务器认定的整次免测返回 60 分、及格和认定说明；普通单项免测不会自动获得总分。
+- 成绩导入选择轮次，服务端验证轮次与学年；导入和免测认定双向拦截冲突，确认阶段重新检查。
+- 免测认定后取消当前预约并保留审计记录；服务器拒绝重新预约同一轮次。
+- 免测报告可撤回发布后重新发布；不允许通过单项成绩修订修改整次认定。共享免测批次原子复用并更新版本。
+- 申请撤回、驳回后重新提交、他人撤回与过期版本保护。
 
-### 如何复跑
+在 `cloudfunctions` 目录运行：
 
 ```powershell
-cd D:\AI＋体育\school-wechat\cloudfunctions
-npm run build                 # 冒烟脚本加载 dist/.build
+npm test
+npm run build
 node scripts/_smoke_exempt.cjs
 ```
 
-脚本自带数据准备与清理，用 `SMOKE%` / `smoke-` 前缀隔离测试数据，不影响真实记录。**它跳过 CloudBase 登录，直接驱动 `createExemptions().dispatch(actor, ...)`**，因此只覆盖业务规则，不覆盖身份解析链路。
+`tests/exemptions.test.cjs` 使用 PGlite 内存 PostgreSQL，执行真实迁移和业务 SQL；仅外部平台 Token 验证由测试替身提供。兼容入口 `_smoke_exempt.cjs` 运行同一组测试，**忽略 DATABASE_URL，不访问真实数据库，不执行全表清理**。不再使用旧的连接外部数据库的冒烟脚本。
+
+小程序与 Web 仍须在部署迁移及函数代码后进行真机和材料预览验收；本次不部署真实环境，也未验证微信订阅消息。
