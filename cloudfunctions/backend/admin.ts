@@ -77,11 +77,14 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
         })
         case 'createRound':return transaction(pool,async c=>{
           const input=object(args[0]),id=randomUUID(),year=academicYear(input.academicYear),name=text(input.name,50)
-          await c.query('INSERT INTO fitness.test_rounds(id,name,academic_year_start) VALUES($1,$2,$3)',[id,name,year])
-          return {id,name,academicYear:year+'—'+(year+1)}
+          // sequence 区分同一学年的第几次体测：大一大二只看第 1 次，大三看第 1、2 次。
+          const sequence=input.sequence===undefined?1:integer(input.sequence,1,2)
+          await c.query('INSERT INTO fitness.test_rounds(id,name,academic_year_start,sequence) VALUES($1,$2,$3,$4)',[id,name,year,sequence])
+          return {id,name,academicYear:year+'—'+(year+1),sequence}
         })
-        case 'getRounds':return read(pool,async c=>(await c.query('SELECT id,name,academic_year_start FROM fitness.test_rounds ORDER BY academic_year_start DESC,name')).rows.map(row=>({
+        case 'getRounds':return read(pool,async c=>(await c.query('SELECT id,name,academic_year_start,sequence FROM fitness.test_rounds ORDER BY academic_year_start DESC,sequence DESC,name')).rows.map(row=>({
           id:String(row.id),name:String(row.name),academicYear:String(row.academic_year_start)+'—'+(Number(row.academic_year_start)+1),
+          sequence:Number(row.sequence),
         })))
         case 'getSessions':return read(pool,c=>sessions(c))
         case 'getSession':return read(pool,async c=>{

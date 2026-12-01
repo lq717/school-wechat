@@ -24,7 +24,7 @@ defineEmits<{ navigate: [value: string] }>()
 const current=ref(1)
 const {data,loading,error,refresh}=useResource(()=>managementService.getSessionPage({page:current.value,pageSize:20,search:search.value,...(state.value==='all'?{}:{state:state.value}),...(date.value?{date:date.value}:{})}),{items:[] as AdminSession[],total:0})
 const {data:rounds,error:roundError,refresh:refreshRounds}=useResource(()=>managementService.getRounds(),[] as import('../services/management').Round[])
-const roundVisible=ref(false),roundForm=reactive({name:'',academicYear:''})
+const roundVisible=ref(false),roundForm=reactive({name:'',academicYear:'',sequence:1})
 async function createRound(){if(await run(()=>managementService.createRound(roundForm))){roundVisible.value=false;await refreshRounds()}}
 const { busy, actionError, run } = useMutation()
 const search = ref(''),
@@ -244,7 +244,7 @@ onActivated(()=>{void refresh();void refreshRounds()})
       :message="actionError"
       style="margin-bottom: 20px"
     /><t-form label-align="top" @submit="save"
-      ><t-form-item label="测试轮次" required-mark><t-select v-model="form.roundId" :disabled="!!editing" placeholder="请选择测试轮次"><t-option v-for="r in rounds" :key="r.id" :value="r.id" :label="r.name+' · '+r.academicYear"/></t-select></t-form-item><t-form-item label="场次名称" required-mark
+      ><t-form-item label="测试轮次" required-mark><t-select v-model="form.roundId" :disabled="!!editing" placeholder="请选择测试轮次"><t-option v-for="r in rounds" :key="r.id" :value="r.id" :label="r.name+' · '+r.academicYear+'（第'+r.sequence+'次）'"/></t-select></t-form-item><t-form-item label="场次名称" required-mark
         ><t-input
           v-model="form.title"
           :maxlength="50"
@@ -316,7 +316,7 @@ onActivated(()=>{void refresh();void refreshRounds()})
       change?.session.title
     }}。操作后保留已有预约，请及时告知现场工作人员。</t-dialog
   >
-<t-dialog :visible="roundVisible" header="新建测试轮次" :confirm-loading="busy" :close-on-overlay-click="false" @close="!busy && (roundVisible=false)" @confirm="createRound"><t-alert v-if="roundVisible && actionError" theme="error" :message="actionError"/><t-form label-align="top"><t-form-item label="轮次名称"><t-input v-model="roundForm.name" placeholder="填写轮次名称"/></t-form-item><t-form-item label="学年"><t-input v-model="roundForm.academicYear" placeholder="2026—2027"/></t-form-item></t-form></t-dialog></template>
+<t-dialog :visible="roundVisible" header="新建测试轮次" :confirm-loading="busy" :close-on-overlay-click="false" @close="!busy && (roundVisible=false)" @confirm="createRound"><t-alert v-if="roundVisible && actionError" theme="error" :message="actionError"/><t-form label-align="top"><t-form-item label="轮次名称"><t-input v-model="roundForm.name" placeholder="填写轮次名称"/></t-form-item><t-form-item label="学年"><t-input v-model="roundForm.academicYear" placeholder="2026—2027"/></t-form-item><t-form-item label="本学年第几次"><t-radio-group v-model="roundForm.sequence" variant="default-filled"><t-radio-button :value="1">第 1 次</t-radio-button><t-radio-button :value="2">第 2 次</t-radio-button></t-radio-group><div class="round-hint">大一大二只看第 1 次；大三第 1、2 次都可申请；大四不安排体测。</div></t-form-item></t-form></t-dialog></template>
 
 <style scoped>
 .sessions-heading {
@@ -329,4 +329,5 @@ onActivated(()=>{void refresh();void refreshRounds()})
   gap: 12px;
   margin-left: auto;
 }
+.round-hint { margin-top: 6px; font-size: 12px; color: var(--td-text-color-placeholder); }
 </style>

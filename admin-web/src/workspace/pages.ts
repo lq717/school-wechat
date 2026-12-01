@@ -13,6 +13,7 @@ import Bookings from '../views/Bookings.vue'
 import Students from '../views/Students.vue'
 import Results from '../views/Results.vue'
 import ImportResults from '../views/ImportResults.vue'
+import Exemptions from '../views/Exemptions.vue'
 
 export const pages = [
   {id:'accounts',title:'账号管理',icon:UserIcon,component:Accounts,cacheName:'AccountsPage'},
@@ -57,6 +58,13 @@ export const pages = [
     icon: FileImportIcon,
     component: ImportResults,
     cacheName: 'ImportPage',
+  },
+  {
+    id: 'exemptions',
+    title: '免测审核',
+    icon: ViewListIcon,
+    component: Exemptions,
+    cacheName: 'ExemptionsPage',
   },
 ] as const
 export type PageId = (typeof pages)[number]['id']

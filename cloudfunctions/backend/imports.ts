@@ -4,7 +4,7 @@ import { parseCsv, csvHeaders } from '../../miniprogram/admin/services/csv'
 import { evaluateReport } from '../../miniprogram/domain/scoring'
 import type { AdminStudent, ImportMeta, ImportPreview, ResultBatch, ResultRecord } from '../../miniprogram/admin/models'
 import type { TestItem } from '../../miniprogram/models/fitness'
-import { academicYear, bad, date, object, shanghaiDay, text, isMeasurementValue } from './validation'
+import { academicYear, bad, date, object, shanghaiDay, text, uuid, isMeasurementValue } from './validation'
 import { hash } from './crypto'
 import { dbNow, type SqlClient } from './sql'
 import { report, reportSelect, student } from './models'
@@ -59,7 +59,10 @@ function resultRecord(person:AdminStudent,cells:string[],meta:ImportMeta,now:num
 }
 export async function previewImport(c:SqlClient,actorId:string,csv:unknown,metadata:unknown):Promise<ImportPreview>{
   const input=object(metadata),start=academicYear(input.academicYear),now=await dbNow(c)
-  const meta:ImportMeta={name:text(input.name,50),academicYear:start+'—'+(start+1),date:date(input.date)}
+  const roundId=uuid(input.roundId)
+  const round=(await c.query('SELECT academic_year_start FROM fitness.test_rounds WHERE id=$1',[roundId])).rows[0]
+  if(!round || Number(round.academic_year_start)!==start)bad('请选择与所属学年一致的测试轮次')
+  const meta:ImportMeta={name:text(input.name,50),academicYear:start+'—'+(start+1),date:date(input.date),roundId}
   if(meta.date>shanghaiDay(now))bad('测试日期不能晚于今天')
   const table=csvTable(csv,csvHeaders),seen=new Set<string>(),rows:ImportPreview['rows']=[]
   for(const [index,cells] of table.slice(1).entries()){
@@ -91,9 +94,20 @@ export async function confirmImport(c:SqlClient,actorId:string,token:string):Pro
   if(job.state!=='preview'||Date.parse(String(job.expires_at))<=await dbNow(c))throw new BusinessError('IMPORT_EXPIRED','导入预览已失效')
   if(Number(job.invalid_count)||!Number(job.valid_count))throw new BusinessError('CONFLICT','请修正全部错误后重新校验')
   const meta=job.metadata as ImportMeta,year=academicYear(meta.academicYear)
+  const roundId=uuid(meta.roundId)
+  const round=(await c.query('SELECT academic_year_start FROM fitness.test_rounds WHERE id=$1',[roundId])).rows[0]
+  if(!round || Number(round.academic_year_start)!==year)bad('测试轮次与学年不一致，请重新预览')
   const rows=(await c.query('SELECT payload FROM fitness.import_rows WHERE job_id=$1 ORDER BY line_number',[token])).rows
+  // All result writes and booking commands serialize on the student row. Lock in UUID order.
+  const studentIds=rows.map(row=>(row.payload as {record:ResultRecord}).record?.student.id)
+  if(studentIds.some(id=>!id))bad('导入记录缺失')
+  for(const person of [...new Set(studentIds)].sort()) {
+    await c.query('SELECT id FROM fitness.students WHERE id=$1 FOR UPDATE',[person])
+    const exempt=(await c.query("SELECT 1 FROM fitness.exempt_applications WHERE student_id=$1 AND round_id=$2 AND status='approved'",[person,roundId])).rows.length
+    if(exempt)throw new BusinessError('EXEMPT_REPORT_EXISTS','该轮次已认定免测，不能再导入正常成绩')
+  }
   const id=randomUUID()
-  await c.query('INSERT INTO fitness.result_batches(id,name,academic_year_start,test_date,created_by) VALUES($1,$2,$3,$4,$5)',[id,meta.name,year,meta.date,actorId])
+  await c.query('INSERT INTO fitness.result_batches(id,name,academic_year_start,test_date,created_by,round_id) VALUES($1,$2,$3,$4,$5,$6)',[id,meta.name,year,meta.date,actorId,roundId])
   for(const row of rows){
     const record=(row.payload as {record:ResultRecord}).record
     if(!record)bad('导入记录缺失')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onDeactivated } from 'vue'
+import { onActivated, onDeactivated } from 'vue'
 onDeactivated(() => {
   detail.value = false
 })
@@ -12,7 +12,8 @@ import {
 } from 'tdesign-icons-vue-next'
 import { adminService } from '../services/admin'
 import type { ImportPreview, ResultRecord } from '../services/admin'
-import { useMutation } from '../composables/resource'
+import { useMutation, useResource } from '../composables/resource'
+import { managementService } from '../services/management'
 import { downloadCsv, fileFromEvent } from '../utils/files'
 import { csvHeaders } from '../../../miniprogram/admin/services/csv'
 import { toDateKey } from '../../../miniprogram/utils/booking-view'
@@ -21,7 +22,10 @@ import { useLeaveProtection } from '../composables/leave-protection'
 const emit = defineEmits<{ navigate: [value: string] }>()
 const { busy, actionError, run } = useMutation(),
   fileInput = ref<HTMLInputElement | null>(null)
+const {data:rounds,error:roundError,refresh:refreshRounds}=useResource(()=>managementService.getRounds(),[] as import('../services/management').Round[])
+onActivated(()=>{void refreshRounds()})
 const meta = reactive({
+    roundId: '',
     name: '',
     academicYear: '',
     date: toDateKey(Date.now()),
@@ -58,13 +62,17 @@ const columns = [
   { colKey: 'actions', title: '核对', width: 110 },
 ]
 watch(
-  () => [meta.name, meta.academicYear, meta.date],
+  () => [meta.name, meta.academicYear, meta.date, meta.roundId],
   () => {
     preview.value = null
     imported.value = ''
   },
   { flush: 'sync' },
 )
+function selectRound(value: unknown) {
+  const round=rounds.value.find(item=>item.id===value)
+  meta.academicYear=round?.academicYear || ''
+}
 async function choose(event: Event) {
   if (busy.value) return
   preview.value = null
@@ -143,16 +151,21 @@ async function confirm() {
     <section class="panel">
       <div class="panel-body">
         <div class="step-label"><span>1</span>填写测试批次</div>
+        <t-alert v-if="roundError" theme="error" :message="roundError" />
         <t-form label-align="top"
-          ><t-form-item label="批次名称" required-mark
+          ><t-form-item label="测试轮次" required-mark>
+            <t-select v-model="meta.roundId" :disabled="busy" placeholder="请选择测试轮次" @change="selectRound">
+              <t-option v-for="r in rounds" :key="r.id" :value="r.id" :label="r.name+' · '+r.academicYear+'（第'+r.sequence+'次）'" />
+            </t-select>
+          </t-form-item><t-form-item label="批次名称" required-mark
             ><t-input v-model="meta.name" :maxlength="50" :disabled="busy"
           /></t-form-item>
           <div class="form-grid">
             <t-form-item label="所属学年" required-mark
               ><t-input
                 v-model="meta.academicYear"
-                placeholder="2026—2027"
-                :disabled="busy" /></t-form-item
+                placeholder="选择轮次后自动填写"
+                readonly /></t-form-item
             ><t-form-item label="测试日期" required-mark
               ><t-date-picker v-model="meta.date" :disabled="busy"
             /></t-form-item></div
@@ -165,7 +178,7 @@ async function confirm() {
           <div>上传 .xlsx 或 .csv 成绩表格</div>
           <span class="muted"
             >每次最多 500 条、1 MB；Excel 读取第一个工作表</span
-          ><t-button theme="primary" :loading="busy" @click="fileInput?.click()"
+          ><t-button theme="primary" :loading="busy" :disabled="!meta.roundId" @click="fileInput?.click()"
             >选择成绩文件</t-button
           ><span v-if="filename" class="filename">{{ filename }}</span
           ><input

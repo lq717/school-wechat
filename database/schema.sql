@@ -5,3 +5,6 @@
 \ir migrations/0003_cloudbase_auth.sql
 \ir migrations/0004_backend_completion.sql
 \ir migrations/0005_backend_permissions.sql
+\ir migrations/0006_super_administrator.sql
+\ir migrations/0007_login_attempt_limits.sql
+\ir migrations/0008_exempt_application.sql
