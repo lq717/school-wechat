@@ -79,10 +79,6 @@
       },
       {
         "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/avatar-group"
-      },
-      {
-        "type": "folder",
         "value": "miniprogram_npm/tdesign-miniprogram/back-top"
       },
       {
@@ -160,10 +156,6 @@
       {
         "type": "folder",
         "value": "miniprogram_npm/tdesign-miniprogram/comment"
-      },
-      {
-        "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/config-provider"
       },
       {
         "type": "folder",
