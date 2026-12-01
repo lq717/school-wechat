@@ -3,6 +3,7 @@
   <view class="summary-head"><text>{{report.academicYear}} · 总分</text><text class="summary-grade">{{assessment.grade}}</text></view>
   <view class="total">{{assessment.totalScore === null ? '—' : assessment.totalScore}}<text>分 / 120</text></view>
   <view wx:if="{{assessment.pendingSummary}}" style="font-size:24rpx;color:#ffe0a3;margin-bottom:12rpx;">{{assessment.pendingSummary}} · 总分暂不评定</view>
+  <view wx:if="{{assessment.recognitionText}}">{{assessment.recognitionText}}</view>
   <view class="score-parts"><text>标准分 {{assessment.standardScore === null ? '—' : assessment.standardScore}} / 100</text><text>附加分 +{{assessment.bonusScore}} / 20</text></view>
 </view>
 <view class="context"><text class="context-primary">{{assessment.context}}</text><slot name="context-action" /></view>

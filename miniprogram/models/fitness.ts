@@ -50,6 +50,8 @@ export interface TestItem {
   statusText: string
 }
 export interface FitnessReport {
+  source?: 'import' | 'exempt'
+  scoringVersion?: string
   sex?: 'male' | 'female'
   collegeYear?: 1 | 2 | 3 | 4
   id: string

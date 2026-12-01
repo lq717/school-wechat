@@ -29,4 +29,4 @@ export interface BackendAuthService extends IdentityService {
   resetPassword(accountId: string, newPassword: string): Promise<null>
   linkAccount(input: { accountId: string; uid: string; version: number }): Promise<{ id: string; uid: string }>
 }
-export interface TestRound { id: string; name: string; academicYear: string }
+export interface TestRound { id: string; name: string; academicYear: string; sequence: number }

@@ -36,9 +36,12 @@ export function scoreItem(id: string, value: number, sex: string, year: number):
   if (extras.length) bonus = extras.filter(threshold => difference >= threshold).length
   return {score:match[0],bonus,grade:scoreGrade(match[0]),reason:table.source + ' · ' + (year <= 2 ? '大一大二' : '大三大四'),standards}
 }
-export function evaluateReport(report: Pick<FitnessReport,'sex'|'collegeYear'|'items'>) {
+export function evaluateReport(report: Pick<FitnessReport,'sex'|'collegeYear'|'items'|'source'>) {
   const sex = report.sex || '', year = report.collegeYear || 0
   const validContext = ['male','female'].includes(sex) && [1,2,3,4].includes(year)
+  // Only a server-recognized whole-report exemption receives the fixed score.
+  const wholeExempt = validContext && report.source === 'exempt' && report.items.length === 8
+    && report.items.every(item => item.status === 'exempt' && item.value === null)
   const strength = sex === 'female' ? 'situp' : 'pullup', endurance = sex === 'female' ? 'run800' : 'run1000'
   const definitions: [string,string,string,number][] = [
     ['height','身高','cm',0],['weight','体重','kg',0],['bmi','体重指数 BMI','kg/m²',15],
@@ -77,11 +80,15 @@ export function evaluateReport(report: Pick<FitnessReport,'sex'|'collegeYear'|'i
       const bonus = item.reviewBonus || 0
       result = {score:item.score,bonus,grade:scoreGrade(item.score),reason:'学校核分：' + item.reviewReason,standards:result.standards}
     }
+    if (wholeExempt) {
+      value = null
+      result = {score:null,bonus:0,grade:'免测',reason:'整次免测，单项不计分',standards:[]}
+    }
     const tone = ['优秀','正常','良好'].includes(result.grade) ? 'success' : ['不及格','数据异常'].includes(result.grade) ? 'danger' : ['及格','超重','低体重','肥胖'].includes(result.grade) ? 'warning' : 'neutral'
     return {id,name,unit,weight,valueText:value === null ? '—' : measurement(id,value),tone,...result}
   })
-  const complete = validContext && rows.filter(row => row.weight > 0).every(row => row.score !== null)
-  const standardScore = complete ? round(rows.reduce((sum,row) => sum + (row.score || 0) * row.weight / 100,0)) : null
+  const complete = wholeExempt || validContext && rows.filter(row => row.weight > 0).every(row => row.score !== null)
+  const standardScore = wholeExempt ? 60 : complete ? round(rows.reduce((sum,row) => sum + (row.score || 0) * row.weight / 100,0)) : null
   const bonusScore = rows.reduce((sum,row) => sum + row.bonus,0)
   const totalScore = standardScore === null ? null : round(standardScore + bonusScore)
   const issues: Record<string,number>={}
@@ -90,7 +97,7 @@ export function evaluateReport(report: Pick<FitnessReport,'sex'|'collegeYear'|'i
     issues[label]=(issues[label] || 0)+1
   })
   const pendingSummary=complete?'':(!validContext?'评分身份待完善':Object.entries(issues).map(([label,count])=>count+'项'+label).join(' · '))
-  return {pendingSummary,rows,standardScore,bonusScore,totalScore,grade:totalScore === null ? '待评定' : scoreGrade(totalScore),
+  return {recognitionText:wholeExempt ? '整次免测，按 60 分认定' : '',pendingSummary,rows,standardScore,bonusScore,totalScore,grade:totalScore === null ? '待评定' : scoreGrade(totalScore),
     context:validContext ? (sex === 'male' ? '男生' : '女生') + ' · ' + ['','大一','大二','大三','大四'][year] : '评分身份待完善',
     group:validContext ? (year <= 2 ? '大一大二组' : '大三大四组') : '组别待确认', complete}
 }
