@@ -298,7 +298,7 @@ const SAMPLE_PASS: MyAnalysis = {
     { name: '坐位体前屈', status: 'measured', statusText: '已测量', valueText: '21.3 cm', score: 85, tier: '良好' },
     { name: '立定跳远', status: 'measured', statusText: '已测量', valueText: '184 cm', score: 80, tier: '良好' },
     { name: '一分钟仰卧起坐', status: 'measured', statusText: '已测量', valueText: '41 次', score: 74, tier: '及格' },
-    { name: '800 米跑', status: 'measured', statusText: '已测量', valueText: "6'00\"", score: 10, tier: '不及格' },
+    { name: '800 米跑', status: 'measured', statusText: '已测量', valueText: "5'20\"", score: 10, tier: '不及格' },
   ],
   history: [
     { date: '2024-11-15', score: 58.2, grade: '不及格' },

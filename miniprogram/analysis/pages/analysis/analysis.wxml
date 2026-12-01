@@ -53,24 +53,6 @@
     <score-trend history="{{view.activeTrendPoints}}" />
   </view>
 
-  <!-- ④ 全部测试项目 -->
-  <view class="card" wx:if="{{view.hasItems}}">
-    <view class="card-head">
-      <text class="card-title">全部测试项目</text>
-      <text class="card-sub">共 {{view.allItems.length}} 项</text>
-    </view>
-    <view class="item" wx:for="{{view.allItems}}" wx:key="name">
-      <view class="item-left">
-        <text class="item-name">{{item.name}}</text>
-        <text class="item-value">{{item.valueText}}</text>
-      </view>
-      <view class="item-right">
-        <text class="tier tier--{{item.tierClass}}">{{item.tier}}</text>
-        <text class="item-score">{{item.scoreText}}</text>
-      </view>
-    </view>
-  </view>
-
   <t-button theme="primary" block size="large" bind:tap="goAdvice">查看提升建议</t-button>
 
 </block>

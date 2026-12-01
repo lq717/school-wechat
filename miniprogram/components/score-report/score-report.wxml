@@ -48,6 +48,21 @@
     </view>
   </view>
 
+  <!-- ===== 距离下一档（只在成绩页的紧凑模式显示） ===== -->
+  <view class="gap-card" wx:if="{{compact && gap}}">
+    <view class="gap-head">
+      <text class="gap-text">{{gap.text}}</text>
+      <text class="gap-stats" wx:if="{{statsText}}">{{statsText}}</text>
+    </view>
+    <view class="gap-bar">
+      <view class="gap-fill" style="width:{{gap.percent}}%"></view>
+    </view>
+    <view class="gap-scale">
+      <text class="gap-lab">{{gap.fromLabel}} {{gap.from}}</text>
+      <text class="gap-lab">{{gap.toLabel}} {{gap.to}}</text>
+    </view>
+  </view>
+
   <!-- ===== 重点单项 ===== -->
   <view class="metrics2" wx:if="{{keyItems.length && !compact}}">
     <view class="m2" wx:for="{{keyItems}}" wx:key="id">
@@ -65,9 +80,9 @@
   </view>
 
   <!-- ===== 明细表格 ===== -->
-  <view class="table" wx:if="{{!compact}}">
+  <view class="table">
     <view class="table-heading"><text class="name">测试项目</text><text class="value">测量值</text><text class="points">得分</text><view class="arrow" /></view>
-    <view class="item" wx:for="{{assessment.rows}}" wx:key="id" data-id="{{item.id}}" bind:tap="showStandard" aria-role="button">
+    <view class="item" wx:for="{{tableRows}}" wx:key="id" data-id="{{item.id}}" bind:tap="showStandard" aria-role="button">
       <view class="name"><text class="item-name">{{item.name}}</text><text class="badge {{item.tone}}">{{item.grade}}</text></view>
       <view class="value"><text>{{item.valueText}}</text><text class="unit" wx:if="{{item.valueText !== '—'}}">{{item.unit}}</text></view>
       <view class="points">{{item.score === null ? (item.weight > 0 && item.valueText !== '—' ? '待核' : '—') : item.score}}<text wx:if="{{item.bonus}}" class="bonus">+{{item.bonus}}</text></view><t-icon class="arrow" name="chevron-right" size="24rpx" color="#8a969c" />
@@ -75,7 +90,7 @@
   </view>
 
   <!-- ===== 单项评分标准弹层 ===== -->
-  <t-popup wx:if="{{!compact}}" visible="{{popup}}" placement="bottom" bind:visible-change="close" close-btn>
+  <t-popup visible="{{popup}}" placement="bottom" bind:visible-change="close" close-btn>
   <view class="standards" wx:if="{{selected}}"><view class="standards-title">{{selected.name}}评分标准</view><view class="standards-context">{{assessment.context}} · {{assessment.group}}</view><view class="standards-note" wx:if="{{selectedNote}}">{{selectedNote}}</view><view class="standards-note" wx:if="{{selected.weight}}">权重 {{selected.weight}}% · 单项附加分 {{selected.bonus}}</view>
   <scroll-view scroll-y class="standards-scroll"><view class="standard-line" wx:for="{{selected.standards}}" wx:key="index"><text>{{item.threshold}} {{selected.unit}}</text><text>{{item.score}} 分</text></view></scroll-view></view>
   </t-popup>

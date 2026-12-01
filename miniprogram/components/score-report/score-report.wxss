@@ -72,6 +72,19 @@
 .m3-unit { font-size: 19rpx; color: #8a969c; }
 .m3-peer { font-size: 20rpx; color: #a3aeb2; }
 
+/* ===== 距离下一档 ===== */
+.gap-card {
+  margin: 12rpx 24rpx 0; padding: 26rpx 26rpx 22rpx;
+  background: #fff; border-radius: 20rpx;
+}
+.gap-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16rpx; margin-bottom: 20rpx; }
+.gap-text { font-size: 27rpx; font-weight: 600; color: #172b4d; }
+.gap-stats { font-size: 21rpx; color: #9aa7ab; flex-shrink: 0; }
+.gap-bar { height: 12rpx; border-radius: 999rpx; background: #eef1f4; overflow: hidden; }
+.gap-fill { height: 100%; border-radius: 999rpx; background: linear-gradient(90deg, #7fc4b6 0%, #168676 100%); }
+.gap-scale { display: flex; justify-content: space-between; padding-top: 12rpx; }
+.gap-lab { font-size: 20rpx; color: #9aa7ab; }
+
 /* ===== 重点单项两格 ===== */
 .metrics2 { display: flex; flex-wrap: wrap; gap: 12rpx; padding: 12rpx 24rpx 20rpx; }
 .m2 {

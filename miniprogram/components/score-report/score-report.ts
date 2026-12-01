@@ -41,6 +41,9 @@ const GRADE_TONE_BADGE: Record<string, string> = {
   待完善: 'neutral',
 }
 
+/** 这三项属于「身体指标」，在上方的三格里展示，不进明细表格 */
+const BODY_METRIC_IDS = ['height', 'weight', 'bmi']
+
 /** 等级 → 卡面配色 */
 const GRADE_TONE: Record<string, string> = {
   优秀: 'excellent',
@@ -104,6 +107,12 @@ Component({
     deltaText: '',
     ranks: [] as RankLine[],
     hasRanks: false,
+    /** 「距离下一档」进度，compact 模式才显示 */
+    gap: null as null | { text: string; percent: number; fromLabel: string; from: number; toLabel: string; to: number },
+    /** 本次统计：已测 / 缺测 / 待核 */
+    statsText: '',
+    /** 明细表格的行。身高/体重/BMI 已经在上面三格里展示了，表格里不再重复 */
+    tableRows: [] as ReturnType<typeof evaluateReport>['rows'],
     bodyMetrics: [] as BodyMetric[],
     keyItems: [] as KeyItem[],
   },
@@ -121,6 +130,10 @@ Component({
         ...this.buildDelta(report),
         ...this.buildRanks(report),
         ...this.buildCards(assessment, medians),
+        ...this.buildGap(assessment),
+        tableRows: assessment
+          ? assessment.rows.filter((r) => BODY_METRIC_IDS.indexOf(r.id) < 0)
+          : [],
       })
     },
   },
@@ -180,6 +193,49 @@ Component({
       })
 
       return { bodyMetrics, keyItems }
+    },
+
+    /** 距离下一档还差多少分 + 本次已测/缺测统计 */
+    buildGap(assessment: ReturnType<typeof evaluateReport> | null) {
+      if (!assessment) return { gap: null, statsText: '' }
+      const rows = assessment.rows
+      const measured = rows.filter((r) => r.weight > 0 && r.score !== null).length
+      const missing = rows.filter((r) => r.weight > 0 && r.score === null && r.grade === '缺测').length
+      const pending = rows.filter((r) => r.weight > 0 && r.score === null && r.grade !== '缺测').length
+      const parts = ['已测 ' + measured + ' 项']
+      if (missing) parts.push('缺测 ' + missing + ' 项')
+      if (pending) parts.push('待核 ' + pending + ' 项')
+      const statsText = parts.join(' · ')
+
+      const total = assessment.totalScore
+      if (total === null) return { gap: null, statsText }
+
+      // 档位线：60 及格 / 80 良好 / 90 优秀
+      const bands = [
+        { from: 0, to: 60, fromLabel: '不及格', toLabel: '及格' },
+        { from: 60, to: 80, fromLabel: '及格', toLabel: '良好' },
+        { from: 80, to: 90, fromLabel: '良好', toLabel: '优秀' },
+      ]
+      const band = bands.filter((b) => total >= b.from && total < b.to)[0]
+      if (!band) {
+        // 已经优秀（>=90），没有下一档
+        return {
+          gap: null,
+          statsText,
+        }
+      }
+      const percent = Math.max(0, Math.min(100, ((total - band.from) / (band.to - band.from)) * 100))
+      return {
+        gap: {
+          text: '距离「' + band.toLabel + '」还差 ' + Math.round((band.to - total) * 10) / 10 + ' 分',
+          percent: Math.round(percent),
+          fromLabel: band.fromLabel,
+          from: band.from,
+          toLabel: band.toLabel,
+          to: band.to,
+        },
+        statsText,
+      }
     },
 
     showStandard(event: WechatMiniprogram.TouchEvent) {
