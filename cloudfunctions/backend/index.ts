@@ -7,6 +7,7 @@ import { createCrypto } from './crypto'
 import { createAuth } from './auth'
 import { createAdmin } from './admin'
 import {createImpersonation} from './impersonation'
+import { getPersonalAnalysis } from './analysis'
 import {createQueryPages} from './query-pages'
 import {checkinStaff} from './models'
 import {createSlotBrowser} from './slot-browser'
@@ -116,6 +117,7 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
             }
           }else if(group==='fitness'){
             const person=studentId(actor)
+            if(action==='getMyAnalysis'||action==='getMyAdvice')return {success:true,data:await getPersonalAnalysis(pool,person,uuid(args[0]),action)}
             if(action==='getReportPage')return {success:true,data:await pages.reports(person,args[0])}
             if(!['getReports','getReport'].includes(action))bad('未知成绩操作')
             const id=action==='getReport'?uuid(args[0]):null

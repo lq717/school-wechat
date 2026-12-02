@@ -359,10 +359,6 @@
       },
       {
         "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/transition"
-      },
-      {
-        "type": "folder",
         "value": "miniprogram_npm/tdesign-miniprogram/tree-select"
       },
       {

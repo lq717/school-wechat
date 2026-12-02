@@ -68,6 +68,7 @@ Component({
     loading: true,
     error: '',
     reportId: '',
+    noData: false,
     view: null as ReturnType<typeof presentAnalysis> | null,
   },
   methods: {
@@ -83,12 +84,12 @@ Component({
         this,
         () => analysisService.getMyAnalysis(this.data.reportId),
         (value) => this.setData(value),
-        (value) => ({ view: presentAnalysis(value) }),
+        (value) => ({ view: value ? presentAnalysis(value) : null, noData: !value }),
       )
     },
     /** 切换「项目变化趋势」看哪个项目 */
-    switchTrend(event: WechatMiniprogram.TouchEvent) {
-      const name = String(event.currentTarget.dataset.name || '')
+    switchTrend(event: WechatMiniprogram.CustomEvent<{ value: string }>) {
+      const name = String(event.detail.value || '')
       const view = this.data.view
       if (!view) return
       const target = view.itemTrends.filter((t) => t.name === name)[0]

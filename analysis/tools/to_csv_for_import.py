@@ -1,30 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""
-把 personal.json 转成可以直接 \\copy 进数据库的 CSV。
-
-配合 docs/后端接入补丁.md 使用。
-
-输出格式
---------
-    student_no,test_date,payload
-    S00022799F8B7,2026-05-30,"{""分析"":{...},""建议"":{...}}"
-
-导入
-----
-    psql "$DATABASE_URL" -c "\\copy fitness.analysis_personal(student_no,test_date,payload) FROM 'personal.csv' WITH (FORMAT csv, HEADER true)"
-
-关于学号
---------
-分析数据里的学生标识是 **HMAC 哈希**（原始 Excel 的「学号」列其实是身份证号）。
-如果你们库里的 student_no 是别的格式，需要用 `--student-map` 传一份对照表：
-
-    student-map.json:
-      { "S00022799F8B7": "510824200511277011" }
-
-对照表怎么来：拿原始 Excel 加同一份盐重算一遍即可（联系我们那边生成）。
-**对照表里有身份证号，只用于一次性导入，导完请删掉。**
-"""
+"""导出 report_id,payload CSV（含表头），只接受主系统报告关联。"""
 
 import argparse
 import csv
@@ -42,42 +18,29 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--personal", default=PERSONAL)
     ap.add_argument("--out", default=OUT)
-    ap.add_argument("--student-map", default=None,
-                    help="哈希 → 明文 学号 的 JSON 对照表（可选）")
     args = ap.parse_args()
 
-    doc = json.load(io.open(args.personal, encoding="utf-8"))
+    with io.open(args.personal, encoding="utf-8") as fp:
+        doc = json.load(fp)
     records = doc["records"]
 
-    mapping = {}
-    if args.student_map:
-        mapping = json.load(io.open(args.student_map, encoding="utf-8"))
-        print("已加载学号对照表: %d 条" % len(mapping))
-
+    # 必须从主系统导入，离线 Excel 的学号/日期不足以确定唯一报告。
+    for val in records.values():
+        if not val.get("reportId") or val.get("sourceVersion") is None:
+            raise ValueError("缺少 reportId/sourceVersion，请先运行 import_school.py，不能按日期猜测批次")
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     written = 0
-    unmapped = 0
     with io.open(args.out, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["student_no", "test_date", "payload"])
-        for key, val in records.items():
-            hashed, date = key.split("|", 1)
-            student_no = mapping.get(hashed, hashed)
-            if args.student_map and hashed not in mapping:
-                unmapped += 1
-            w.writerow([
-                student_no,
-                date,
-                json.dumps(val, ensure_ascii=False, separators=(",", ":")),
-            ])
+        w.writerow(["report_id", "payload"])
+        for val in records.values():
+            w.writerow([val["reportId"], json.dumps(val, ensure_ascii=False, separators=(",", ":"))])
             written += 1
 
     size = os.path.getsize(args.out)
     print()
     print("√ %s" % args.out)
     print("  %d 行 · %.1f MB" % (written, size / 1024 / 1024))
-    if unmapped:
-        print("  ⚠ %d 条没在对照表里，沿用了哈希" % unmapped)
     return 0
 
 

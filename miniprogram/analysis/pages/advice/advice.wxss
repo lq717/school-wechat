@@ -2,8 +2,8 @@
 
 /* ===== ① 重点提升 ===== */
 .focus {
-  background: #fff; border-radius: 24rpx; padding: 26rpx 28rpx;
-  margin-bottom: 20rpx; border-left: 8rpx solid #168676;
+  background: #fff; border-radius: 20rpx; padding: 26rpx 28rpx;
+  margin-bottom: 24rpx; border-left: 8rpx solid #168676;
 }
 .focus-label { display: block; font-size: 22rpx; color: #168676; font-weight: 600; margin-bottom: 14rpx; }
 .focus-tags { display: flex; flex-wrap: wrap; gap: 14rpx; }
@@ -13,7 +13,7 @@
 }
 
 /* ===== 通用卡片 ===== */
-.card { background: #fff; border-radius: 24rpx; padding: 28rpx 24rpx 20rpx; margin-bottom: 20rpx; }
+.card { background: #fff; border-radius: 20rpx; padding: 32rpx; margin-bottom: 24rpx; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 6rpx; margin-bottom: 14rpx; }
 .card-title { font-size: 30rpx; font-weight: 600; color: #172b4d; }
 .card-sub { font-size: 22rpx; color: #8b9a9e; }
@@ -31,19 +31,6 @@
 .sev--bad { background: #fdeaea; color: #a32a2a; }
 .sev--warn { background: #fdf3e2; color: #a86a12; }
 .sev--muted { background: #eef1f4; color: #76868a; }
-
-/* ===== 周切换 ===== */
-.tabs { white-space: nowrap; padding: 0 6rpx 18rpx; }
-.tab {
-  display: inline-flex; flex-direction: column; align-items: center; gap: 4rpx;
-  padding: 12rpx 26rpx; margin-right: 14rpx;
-  background: #f4f6f8; border-radius: 16rpx; line-height: 1.3;
-}
-.tab-week { font-size: 25rpx; color: #576779; }
-.tab-stage { font-size: 19rpx; color: #9aa7ab; }
-.tab--on { background: #eaf5f0; }
-.tab--on .tab-week { color: #168676; font-weight: 600; }
-.tab--on .tab-stage { color: #168676; }
 
 /* 本周和上周的区别 */
 .week-note {
@@ -88,3 +75,6 @@
   font-size: 24rpx; line-height: 1.8; color: #576779; margin-bottom: 16rpx;
 }
 .disclaimer { font-size: 21rpx; color: #9aa7ab; line-height: 1.8; text-align: center; padding: 10rpx 24rpx; }
+
+/* 复用全局学生端品牌色；基础切换交互由 TDesign 提供。 */
+t-tabs { --td-tab-item-color: #576779; --td-tab-item-active-color: #168676; --td-tab-track-color: #168676; margin-bottom: 20rpx; }

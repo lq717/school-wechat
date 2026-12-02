@@ -127,6 +127,7 @@ SELECT
     r.sex_snapshot      AS sex,
     r.college_year_snapshot AS college_year,
     r.scoring_version,
+    r.version AS report_version,
     r.standard_score,
     r.bonus_score,
     r.total_score,
@@ -205,6 +206,7 @@ def to_student(rep, its):
             "score": float(eff) if eff is not None else None,
             "weight": WEIGHTS.get(cn, 0),
             "note": note,
+            "status": it["status"],
         }
         raw[it["item_code"]] = float(val) if val is not None else None
 
@@ -248,6 +250,9 @@ def to_student(rep, its):
     short.sort(key=lambda x: x["得分"])
 
     return {
+        "report_id": str(rep["report_id"]),
+        "report_version": rep["report_version"],
+        "batch_id": str(rep["batch_id"]),
         "学号": rep["student_no"],
         "姓名": rep["name"],
         "性别": sex_cn,
@@ -315,7 +320,7 @@ def build(students, meta_extra=None):
             "source": "school-wechat（队友系统 PostgreSQL）",
             "students": n,
             "unique_students": len(ids),
-            "grade_group_default": "g12",
+            "grade_groups": sorted({s["年级组"] for s in students}),
             "standard_source": "《国家学生体质健康标准（2014年修订）》大学组",
             "pass_line": PASS_LINE,
             "grade_levels": {"优秀": 90, "良好": 80, "及格": 60, "不及格": 0},

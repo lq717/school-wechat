@@ -92,7 +92,7 @@ Component({
             data: [
               {
                 value: list.map((d) => d.peer),
-                name: '同龄平均',
+                name: '同性别同批次平均',
                 lineStyle: { color: '#c9d4d2', width: 1.5, type: 'dashed' },
                 itemStyle: { color: '#c9d4d2' },
                 areaStyle: { color: 'rgba(120,134,138,0.07)' },

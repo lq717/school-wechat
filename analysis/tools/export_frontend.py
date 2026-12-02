@@ -200,7 +200,6 @@ def build_aggregate(S, ana, std, plans):
     dates = {s.get("测试日期") for s in S if s.get("测试日期")}
     grades = Counter(s.get("等级") for s in S)
     genders = Counter(s.get("性别") for s in S)
-    grade_group = ((ana or {}).get("meta") or {}).get("grade_group_default") or "g12"
 
     # ---- 各项目统计 ----
     #
@@ -233,14 +232,18 @@ def build_aggregate(S, ana, std, plans):
         applies = item_applies_to(std, p, S)
         # 国标线：按主要适用性别查（男女都考的项目两个都查）
         lines = {}
-        for sex in ("男", "女"):
-            v, unit = standard_line(std, p, sex, grade_group, 60)
-            if v is not None:
-                lines["%s60分线" % sex] = v
-                lines["单位"] = unit
-            v90, _ = standard_line(std, p, sex, grade_group, 90)
-            if v90 is not None:
-                lines["%s90分线" % sex] = v90
+        groups = sorted({s.get("年级组") or "g12" for s in S})
+        for gg in groups:
+            group_lines = {}
+            for sex in ("男", "女"):
+                for target in (60, 90):
+                    v, unit = standard_line(std, p, sex, gg, target)
+                    if v is not None:
+                        group_lines["%s%d分线" % (sex, target)] = v
+                        group_lines["单位"] = unit
+            lines[gg] = group_lines
+        # 单一年级组保持原有字段，混合年级只提供明确分组的门槛。
+        flat_lines = lines.get(groups[0], {}) if len(groups) == 1 else {}
         items.append({
             "名称": p,
             "有效人数": tot[p],
@@ -252,7 +255,8 @@ def build_aggregate(S, ana, std, plans):
             "缺失人数": (ana.get("project_stats", {})
                          .get(p, {}).get("缺失")),
             "档位分布": {t: tier_dist[p].get(t, 0) for t in ITEM_TIERS},
-            "国标线": lines or None,
+            "国标线": flat_lines or None,
+            "分年级国标线": lines,
         })
 
     # ★ 「出现在明细里但一条有效成绩都没有」的项目要单独列出来。
@@ -674,7 +678,7 @@ def main():
         "说明": "本文件由 tools/export_frontend.py 导出，供前端渲染图表使用。",
         "标准": (std or {}).get("_source")
                 or "《国家学生体质健康标准（2014年修订）》",
-        "年级组": ((ana.get("meta") or {}).get("grade_group_default") or "g12"),
+        "年级组": sorted({s.get("年级组") or "g12" for s in S}),
         "评分口径": {
             "单项满分": 100,
             "及格线": 60,

@@ -33,7 +33,7 @@ export interface DimensionScore {
   /** 我的分数 */
   mine: number
   /** 同龄群体平均，作对照基线 */
-  peer: number
+  peer: number | null
 }
 
 /** 一次历史体测的结果，画趋势折线用 */
@@ -134,6 +134,9 @@ export interface PlanDay {
 }
 
 export interface MyAdvice {
+  /** 无法评定时先补测，不视为全部达标。 */
+  status?: 'ready' | 'incomplete'
+
   /** 重点提升的项目（最多 3 个，真短板优先） */
   focus: string[]
   /** 短板清单（得分 < 60） */
@@ -150,6 +153,6 @@ export interface MyAdvice {
 
 /** Service 契约 */
 export interface AnalysisService {
-  getMyAnalysis(reportId: string): Promise<MyAnalysis>
-  getMyAdvice(reportId: string): Promise<MyAdvice>
+  getMyAnalysis(reportId: string): Promise<MyAnalysis | null>
+  getMyAdvice(reportId: string): Promise<MyAdvice | null>
 }

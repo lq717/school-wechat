@@ -3,9 +3,4 @@ page { --td-picker-bg-color: #f3f5f6; --td-picker-item-font-size: 32rpx; --td-pi
 .record-switch { font-size: 26rpx; color: #168676; display: flex; align-items: center; gap: 8rpx; min-height: 88rpx; }
 .updated-at { font-size: 23rpx; color: #8b9a9e; text-align: center; padding: 28rpx 0 32rpx; }
 
-/* 两个入口：数据分析 / 提升建议。并排两列，点击进入对应页面。 */
-.entries { display: flex; gap: 20rpx; padding: 20rpx 24rpx 0; }
-.entry { flex: 1; display: flex; align-items: center; gap: 12rpx; background: #fff; border-radius: 20rpx; padding: 32rpx 26rpx; }
-.entry-body { flex: 1; display: flex; flex-direction: column; gap: 10rpx; }
-.entry-title { font-size: 30rpx; font-weight: 600; color: #172b4d; }
-.entry-desc { font-size: 22rpx; color: #76868a; }
+.entries { margin: 24rpx; border-radius: 20rpx; overflow: hidden; }

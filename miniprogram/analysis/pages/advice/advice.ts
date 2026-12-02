@@ -32,6 +32,7 @@ function presentDay(day: PlanDay) {
     minutes: day.minutes,
     actions: day.actions,
     tip: day.tip,
+    note: day.note,
   }
 }
 
@@ -80,7 +81,8 @@ function presentAdvice(value: MyAdvice) {
     note: value.note || '',
     disclaimer: value.disclaimer || '',
     // 没有短板也没有待提升项 = 各项都达标
-    allGood: shorts.length === 0 && weaks.length === 0,
+    allGood: value.status === 'ready' && shorts.length === 0 && weaks.length === 0,
+    incomplete: value.status === 'incomplete',
   }
 }
 
@@ -89,6 +91,7 @@ Component({
     loading: true,
     error: '',
     reportId: '',
+    noData: false,
     empty: false,
     view: null as ReturnType<typeof presentAdvice> | null,
     /**
@@ -112,18 +115,20 @@ Component({
         () => analysisService.getMyAdvice(this.data.reportId),
         (value) => this.setData(value),
         (value) => {
+          if (!value) return { view: null, weekData: [], empty: false, noData: true }
           const presented = presentAdvice(value)
           return {
             view: presented,
             weekData: value.weeks || [],
-            empty: presented.allGood,
+            empty: false,
+            noData: false,
           }
         },
       )
     },
     /** 切换第几周 */
-    switchWeek(event: WechatMiniprogram.TouchEvent) {
-      const idx = Number(event.currentTarget.dataset.idx)
+    switchWeek(event: WechatMiniprogram.CustomEvent<{ value: number }>) {
+      const idx = Number(event.detail.value)
       const view = this.data.view
       if (!view || !this.data.weekData[idx]) return
       this.setData({

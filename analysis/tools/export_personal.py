@@ -30,7 +30,7 @@
       }
     }
 
-后端按 (学号, 测试日期) 关联到自己的 fitness_reports 即可。
+后端按 report_id 关联到 fitness_reports，禁止按日期猜测批次。
 
 用法
 ----
@@ -132,16 +132,20 @@ def build_dimensions(detail, peer_by_dim):
     return out
 
 
+def record_key(row):
+    return row.get("report_id") or "%s|%s" % (row.get("学号"), row.get("测试日期"))
+
+
 def build_items(detail):
     rows = []
     for name, d in detail.items():
         sc = d.get("score")
         rows.append({
             "name": name,
-            "status": "measured",
-            "statusText": "已测量",
+            "status": d.get("status") or ("measured" if d.get("value") is not None else "missing"),
+            "statusText": {"missing": "缺测", "exempt": "免测", "pending": "待核分"}.get(d.get("status"), "已测量" if d.get("value") is not None else "缺测"),
             "valueText": fmt_value(name, d.get("value")) + (
-                "" if name in ("800米跑", "1000米跑") else ""),
+                "" if name in ("800米跑", "1000米跑") or d.get("value") is None else UNIT.get(name, "")),
             "score": sc,
             "tier": tier_of(sc),
         })
@@ -193,6 +197,7 @@ def build_advice(plan, action_lib):
         })
 
     return {
+        "status": "ready",
         "focus": plan.get("重点提升") or [],
         "shorts": short_list(plan.get("短板清单")),
         "weaks": short_list(plan.get("待提升项")),
@@ -209,21 +214,26 @@ def main():
     ap.add_argument("--out", default=OUT)
     args = ap.parse_args()
 
-    analysis = json.load(open(args.analysis, encoding="utf-8"))
+    with open(args.analysis, encoding="utf-8") as fp:
+        analysis = json.load(fp)
     students = analysis.get("students") or []
     print("学生记录: %d 条" % len(students))
 
-    plans_doc = json.load(open(args.plans, encoding="utf-8"))
+    with open(args.plans, encoding="utf-8") as fp:
+        plans_doc = json.load(fp)
     action_lib = plans_doc.get("动作库") or {}
     plan_map = {}
     for p in (plans_doc.get("plans") or []):
-        plan_map[(p.get("学号"), p.get("测试日期"))] = p
+        key = record_key(p)
+        if key in plan_map:
+            raise ValueError("重复训练方案标识: " + key)
+        plan_map[key] = p
     print("训练方案: %d 份  动作库: %d 项" % (len(plan_map), len(action_lib)))
 
     # ---------- 群体统计：算「超过百分之多少的人」和维度平均 ----------
     by_date = defaultdict(list)
     for s in students:
-        by_date[(s.get("测试日期"), s.get("性别"))].append(s)
+        by_date[(s.get("batch_id") or s.get("测试日期"), s.get("性别"))].append(s)
 
     peer_dim_by_date = defaultdict(dict)
     for (date, sex), grp in by_date.items():
@@ -253,14 +263,16 @@ def main():
         no = s.get("学号")
         date = s.get("测试日期") or ""
         sex = s.get("性别") or ""
+        cohort = s.get("batch_id") or date
 
         # 同性别、同批次的分数池，用来算百分位
-        pool = [x.get("总分") for x in by_date[(date, sex)]
-                if x.get("总分") is not None]
+        pool = [x.get("总分") for x in by_date[(cohort, sex)]
+                if x.get("总分") is not None and x.get("等级") != "无法评定"]
 
         history = [{
             "date": x.get("测试日期"),
-            "score": x.get("总分"),
+            "reportId": x.get("report_id"),
+            "score": x.get("总分") if x.get("等级") != "无法评定" else None,
             "grade": x.get("等级"),
         } for x in by_student[no]]
 
@@ -273,6 +285,7 @@ def main():
                 if d is not None:
                     pts.append({
                         "date": x.get("测试日期"),
+                        "reportId": x.get("report_id"),
                         "score": d.get("score"),
                         "grade": tier_of(d.get("score")),
                     })
@@ -295,13 +308,13 @@ def main():
             "grade": grade,
             "beatPercent": percentile_rank(total, pool) if gradeable else None,
             "dimensions": build_dimensions(
-                s.get("明细") or {}, peer_dim_by_date[(date, sex)]),
+                s.get("明细") or {}, peer_dim_by_date[(cohort, sex)]),
             "items": build_items(s.get("明细") or {}),
             "history": history,
             "itemTrends": item_trends,
         }
 
-        plan = plan_map.get((no, date))
+        plan = plan_map.get(record_key(s))
         if gradeable:
             if plan is None:
                 missing_plan += 1
@@ -311,6 +324,7 @@ def main():
             # 拿部分数据生成的方案是误导。改成先补测。
             reason = s.get("无法评定原因") or "这次体测项目没有测全"
             advice = {
+                "status": "incomplete",
                 "focus": [],
                 "shorts": [],
                 "weaks": [],
@@ -319,7 +333,12 @@ def main():
                 "disclaimer": "本建议由规则引擎生成，仅作锻炼参考；如有伤病请遵医嘱。",
             }
 
-        records["%s|%s" % (no, date)] = {
+        key = record_key(s)
+        if key in records:
+            raise ValueError("重复报告标识，必须提供 report_id: " + key)
+        records[key] = {
+            "reportId": s.get("report_id"),
+            "sourceVersion": s.get("report_version"),
             "分析": my_analysis,
             "建议": advice,
         }
@@ -329,10 +348,10 @@ def main():
             "generated_at": analysis.get("meta", {}).get("generated_at"),
             "records": len(records),
             "students": len(by_student),
-            "key_format": "<学号>|<测试日期>",
+            "key_format": "report_id (legacy: <学号>|<测试日期>)",
             "note": (
                 "小程序端按 MyAnalysis / MyAdvice 的形状读取。"
-                "后端用 (学号, 测试日期) 关联到自己的 fitness_reports。"
+                "后端用 report_id 关联到自己的 fitness_reports。"
                 "collegeYear 为 null：源数据只有年级组 g12，没有具体年级。"
             ),
             "standard_source": analysis.get("meta", {}).get("standard_source"),

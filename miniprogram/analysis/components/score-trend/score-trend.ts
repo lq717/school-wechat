@@ -49,7 +49,7 @@ Component({
 
     render() {
       const list = (this.data.history || []) as HistoryPoint[]
-      if (list.length < 2) return
+      if (list.length < 2) { this.disposeChart(); return }
       wx.nextTick(() => {
         const inst = this.chartHandle()
         if (inst._chart) {
@@ -75,7 +75,7 @@ Component({
     },
 
     option(list: HistoryPoint[]) {
-      const dates = list.map((p) => (p.date.length >= 10 ? p.date.slice(5) : p.date))
+      const dates = list.map((p) => p.date)
       const scores = list.map((p) => (p.score === null ? null : p.score))
 
       // 纵轴自适应：上下各留 30% 余量，最少 5 分

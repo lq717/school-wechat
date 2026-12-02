@@ -335,6 +335,8 @@ def build_student_plan(stu, group_avg):
     weeks, prog = build_weekly_plan(focus)
 
     return {
+        "report_id": stu.get("report_id"),
+        "batch_id": stu.get("batch_id"),
         "学号": stu["学号"],
         "姓名": stu["姓名"],
         "性别": stu["性别"],

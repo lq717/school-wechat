@@ -22,3 +22,7 @@ Tencent-SSL/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Python analysis cache
+__pycache__/
+*.pyc
