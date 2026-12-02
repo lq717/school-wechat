@@ -2,13 +2,23 @@ import {studentQueryService} from '../../services/student-query.service'
 import { loadResource, invalidateResource } from '../../utils/resource'
 import type { FitnessReport } from '../../models/fitness'
 import { resultService } from '../../services/result.service'
-import { syncTabBar } from '../../utils/navigation'
+import { syncTabBar, routes } from '../../utils/navigation'
 Component({
   data: { desiredReportId:'',pageVisible:true,page:1,total:0,pageSize:20,loading: true, error: '', recordPickerVisible: false, recordOptions: [] as {label:string;value:string}[], reports: [] as FitnessReport[], choices: [] as string[], selectedIndex: 0, selected: null as FitnessReport | null },
   methods: {
     onShow() { this.setData({pageVisible:true});syncTabBar(this); void this.refresh() },
     onHide() { this.setData({pageVisible:false});invalidateResource(this);this.closeRecordPicker() },
     onUnload() { this.setData({pageVisible:false});invalidateResource(this) },
+    goAnalysis() {
+      const id = this.data.selected ? this.data.selected.id : ''
+      if (!id) return
+      wx.navigateTo({ url: routes.analysis + '?reportId=' + encodeURIComponent(id) })
+    },
+    goAdvice() {
+      const id = this.data.selected ? this.data.selected.id : ''
+      if (!id) return
+      wx.navigateTo({ url: routes.advice + '?reportId=' + encodeURIComponent(id) })
+    },
     openRecordPicker() { this.setData({recordPickerVisible:true}) },
     closeRecordPicker() { this.setData({recordPickerVisible:false}) },
     confirmRecord(event:WechatMiniprogram.CustomEvent<{value:string[]}>) {

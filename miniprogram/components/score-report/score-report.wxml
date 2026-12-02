@@ -1,23 +1,99 @@
 <block wx:if="{{assessment}}">
-<view class="summary">
-  <view class="summary-head"><text>{{report.academicYear}} · 总分</text><text class="summary-grade">{{assessment.grade}}</text></view>
-  <view class="total">{{assessment.totalScore === null ? '—' : assessment.totalScore}}<text>分 / 120</text></view>
-  <view wx:if="{{assessment.pendingSummary}}" style="font-size:24rpx;color:#ffe0a3;margin-bottom:12rpx;">{{assessment.pendingSummary}} · 总分暂不评定</view>
-  <view wx:if="{{assessment.recognitionText}}">{{assessment.recognitionText}}</view>
-  <view class="score-parts"><text>标准分 {{assessment.standardScore === null ? '—' : assessment.standardScore}} / 100</text><text>附加分 +{{assessment.bonusScore}} / 20</text></view>
-</view>
-<view class="context"><text class="context-primary">{{assessment.context}}</text><slot name="context-action" /></view>
-<view class="table">
-  <view class="table-heading"><text class="name">测试项目</text><text class="value">测量值</text><text class="points">得分</text><view class="arrow" /></view>
-  <view class="item" wx:for="{{assessment.rows}}" wx:key="id" data-id="{{item.id}}" bind:tap="showStandard" aria-role="button">
-    <view class="name"><text class="item-name">{{item.name}}</text><text class="badge {{item.tone}}">{{item.grade}}</text></view>
-    <view class="value"><text>{{item.valueText}}</text><text class="unit" wx:if="{{item.valueText !== '—'}}">{{item.unit}}</text></view>
-    <view class="points">{{item.score === null ? (item.weight > 0 && item.valueText !== '—' ? '待核' : '—') : item.score}}<text wx:if="{{item.bonus}}" class="bonus">+{{item.bonus}}</text></view><t-icon class="arrow" name="chevron-right" size="24rpx" color="#8a969c" />
+
+  <!-- ===== 综合评分卡 ===== -->
+  <view class="hero hero--{{gradeTone}}">
+    <view class="hero-top">
+      <text class="hero-year">{{report.academicYear}}</text>
+      <text class="hero-badge">{{assessment.context}}</text>
+    </view>
+
+    <view class="hero-body">
+      <view class="hero-left">
+        <view class="hero-main">
+          <text class="hero-num {{totalPlaceholder ? 'hero-num--empty' : ''}}">{{totalText}}</text>
+          <text class="hero-unit">分</text>
+        </view>
+        <view class="hero-tags">
+          <text class="hero-grade">{{assessment.grade}}</text>
+          <text class="hero-delta" wx:if="{{hasDelta}}">{{deltaText}}</text>
+        </view>
+      </view>
+
+      <view class="hero-ranks" wx:if="{{hasRanks}}">
+        <view class="rank-line" wx:for="{{ranks}}" wx:key="label">
+          <text class="rank-lab">{{item.label}}前</text>
+          <text class="rank-val">{{item.value}}%</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="hero-pending" wx:if="{{assessment.pendingSummary}}">
+      {{assessment.pendingSummary}} · 总分暂不评定
+    </view>
+
+    <view class="hero-recognition" wx:if="{{assessment.recognitionText}}">{{assessment.recognitionText}}</view>
+    <view class="hero-parts">
+      <text>标准分 {{assessment.standardScore === null ? '—' : assessment.standardScore}} / 100</text>
+      <text>附加分 +{{assessment.bonusScore}} / 20</text>
+    </view>
   </view>
-</view>
-<view class="calculation"><view class="calculation-title" bind:tap="toggleCalculation" aria-role="button" aria-expanded="{{showCalculation}}">计分说明 <t-icon name="{{showCalculation ? 'chevron-up' : 'chevron-down'}}" size="26rpx" /></view><block wx:if="{{showCalculation}}"><view>BMI 15% · 肺活量 15% · 50米跑 20% · 体前屈 10% · 跳远 10% · 力量 10% · 耐力跑 20%</view><view>优秀 ≥90 · 良好 ≥80 · 及格 ≥60</view><view wx:if="{{!assessment.complete}}">资料或成绩尚未完整，总分暂不评定。缺测、免测不按零分计算。</view><view>点击单项可查看当前性别、年级对应的评分档。成绩以学校核定发布为准。</view></block></view>
-<t-popup visible="{{popup}}" placement="bottom" bind:visible-change="close" close-btn>
-<view class="standards" wx:if="{{selected}}"><view class="standards-title">{{selected.name}}评分标准</view><view class="standards-context">{{assessment.context}} · {{assessment.group}}</view><view class="standards-note" wx:if="{{selectedNote}}">{{selectedNote}}</view><view class="standards-note" wx:if="{{selected.weight}}">权重 {{selected.weight}}% · 单项附加分 {{selected.bonus}}</view>
-<scroll-view scroll-y class="standards-scroll"><view class="standard-line" wx:for="{{selected.standards}}" wx:key="index"><text>{{item.threshold}} {{selected.unit}}</text><text>{{item.score}} 分</text></view></scroll-view></view>
-</t-popup>
+
+  <view class="context"><text class="context-primary">{{assessment.context}}</text><slot name="context-action" /></view>
+
+  <!-- ===== 身体指标三格 ===== -->
+  <view class="metrics3" wx:if="{{bodyMetrics.length}}">
+    <view class="m3" wx:for="{{bodyMetrics}}" wx:key="label">
+      <text class="m3-lab">{{item.label}}</text>
+      <view class="m3-val"><text class="m3-num">{{item.value}}</text><text class="m3-unit">{{item.unit}}</text></view>
+      <text class="m3-peer" wx:if="{{item.peer}}">同龄 {{item.peer}}</text>
+    </view>
+  </view>
+
+  <!-- ===== 距离下一档（只在成绩页的紧凑模式显示） ===== -->
+  <view class="gap-card" wx:if="{{compact && gap}}">
+    <view class="gap-head">
+      <text class="gap-text">{{gap.text}}</text>
+      <text class="gap-stats" wx:if="{{statsText}}">{{statsText}}</text>
+    </view>
+    <view class="gap-bar">
+      <view class="gap-fill" style="width:{{gap.percent}}%"></view>
+    </view>
+    <view class="gap-scale">
+      <text class="gap-lab">{{gap.fromLabel}} {{gap.from}}</text>
+      <text class="gap-lab">{{gap.toLabel}} {{gap.to}}</text>
+    </view>
+  </view>
+
+  <!-- ===== 重点单项 ===== -->
+  <view class="metrics2" wx:if="{{keyItems.length && !compact}}">
+    <view class="m2" wx:for="{{keyItems}}" wx:key="id">
+      <view class="m2-head">
+        <text class="m2-name">{{item.name}}</text>
+        <text class="m2-tier {{item.tone}}">{{item.grade}}</text>
+      </view>
+      <view class="m2-val">
+        <text class="m2-num">{{item.value}}</text>
+        <text class="m2-unit">{{item.unit}}</text>
+        <text class="m2-score" wx:if="{{item.scoreText !== '—'}}">{{item.scoreText}} 分</text>
+      </view>
+      <text class="m2-peer" wx:if="{{item.peer}}">同龄 {{item.peer}}</text>
+    </view>
+  </view>
+
+  <!-- ===== 明细表格 ===== -->
+  <view class="table">
+    <view class="table-heading"><text class="name">测试项目</text><text class="value">测量值</text><text class="points">得分</text><view class="arrow" /></view>
+    <view class="item" wx:for="{{tableRows}}" wx:key="id" data-id="{{item.id}}" bind:tap="showStandard" aria-role="button">
+      <view class="name"><text class="item-name">{{item.name}}</text><text class="badge {{item.tone}}">{{item.grade}}</text></view>
+      <view class="value"><text>{{item.valueText}}</text><text class="unit" wx:if="{{item.valueText !== '—'}}">{{item.unit}}</text></view>
+      <view class="points">{{item.score === null ? (item.weight > 0 && item.valueText !== '—' ? '待核' : '—') : item.score}}<text wx:if="{{item.bonus}}" class="bonus">+{{item.bonus}}</text></view><t-icon class="arrow" name="chevron-right" size="24rpx" color="#8a969c" />
+    </view>
+  </view>
+
+  <!-- ===== 单项评分标准弹层 ===== -->
+  <t-popup visible="{{popup}}" placement="bottom" bind:visible-change="close" close-btn>
+  <view class="standards" wx:if="{{selected}}"><view class="standards-title">{{selected.name}}评分标准</view><view class="standards-context">{{assessment.context}} · {{assessment.group}}</view><view class="standards-note" wx:if="{{selectedNote}}">{{selectedNote}}</view><view class="standards-note" wx:if="{{selected.weight}}">权重 {{selected.weight}}% · 单项附加分 {{selected.bonus}}</view>
+  <scroll-view scroll-y class="standards-scroll"><view class="standard-line" wx:for="{{selected.standards}}" wx:key="index"><text>{{item.threshold}} {{selected.unit}}</text><text>{{item.score}} 分</text></view></scroll-view></view>
+  </t-popup>
+
 </block>
