@@ -2,6 +2,7 @@ import { BusinessError } from '../core/errors'
 import type { BookingStore, BookingTransaction, IdempotentResult } from '../core/ports'
 import type { BookingRecord } from '../../shared/booking'
 import { hash } from './crypto'
+import {sessionEligibility} from './colleges'
 export type Row = Record<string, unknown>
 export interface SqlResult { rows: Row[]; rowCount: number | null }
 export interface SqlClient {
@@ -69,6 +70,9 @@ export function createPgBookingStore(pool: SqlPool, cipher: { seal(value:string)
       },
       lockStudent: id => lockStudent(client,id),
       lockSessions: ids => lockSessions(client,ids),
+      async assertEligible(studentId,sessionId){
+        if(!(await client.query('SELECT s.id FROM fitness.sessions s WHERE s.id=$2 AND '+sessionEligibility('$1'),[studentId,sessionId])).rows.length)throw new BusinessError('FORBIDDEN','该场次不面向你的学院或年级开放')
+      },
       now: () => dbNow(client),
       async getRequest(key) {
         const [accountId,action,requestId] = JSON.parse(key) as string[]
@@ -90,6 +94,7 @@ export function createPgBookingStore(pool: SqlPool, cipher: { seal(value:string)
         const row = (await client.query('SELECT * FROM fitness.sessions WHERE id=$1',[id])).rows[0]
         return row ? {id:String(row.id),roundId:String(row.round_id),startAt:millis(row.start_at),endAt:millis(row.end_at),
           bookingDeadline:millis(row.booking_deadline),cancelUntil:millis(row.cancel_until),
+          ...(row.booking_open_at?{bookingOpenAt:millis(row.booking_open_at)}:{}),
           capacity:Number(row.capacity),state:row.state as 'open'|'paused'|'closed'} : null
       },
       async getBooking(id, forUpdate = false) {

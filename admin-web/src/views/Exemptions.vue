@@ -1,9 +1,18 @@
 <script setup lang="ts">
+import { FileIcon, SearchIcon } from 'tdesign-icons-vue-next'
+import { List as TList, ListItem as TListItem } from 'tdesign-vue-next'
+import AttachmentPreview from '../components/AttachmentPreview.vue'
+import ResourceError from '../components/ResourceError.vue'
 import RefreshButton from '../components/RefreshButton.vue'
 defineOptions({ name: 'ExemptionsPage' })
 import { computed, onActivated, ref } from 'vue'
 import { exemptService } from '../services/exempt'
-import type { ExemptApplication, ExemptPage, ExemptStatus } from '../../../shared/exemption'
+import type {
+  ExemptAttachment,
+  ExemptApplication,
+  ExemptPage,
+  ExemptStatus,
+} from '../../../shared/exemption'
 
 const status = ref<ExemptStatus | 'all'>('pending')
 const search = ref('')
@@ -11,15 +20,44 @@ const current = ref(1)
 const pageSize = 20
 const loading = ref(false)
 const error = ref('')
-const data = ref<ExemptPage>({ items: [], total: 0, page: 1, pageSize, pendingTotal: 0 })
+const data = ref<ExemptPage>({
+  items: [],
+  total: 0,
+  page: 1,
+  pageSize,
+  pendingTotal: 0,
+})
 
 const detail = ref<ExemptApplication | null>(null)
 const detailVisible = ref(false)
+const previewFile = ref<ExemptAttachment | null>(null)
+const previewLoading = ref('')
+const previewError = ref('')
+async function previewAttachment(file: ExemptAttachment) {
+  if (!detail.value || previewLoading.value) return
+  previewLoading.value = file.id
+  previewError.value = ''
+  try {
+    const latest = await exemptService.detail(detail.value.id)
+    const fresh = latest.attachments.find((item) => item.id === file.id)
+    if (!fresh?.url)
+      throw new Error(
+        '材料链接暂不可用，请重新获取或联系管理员检查文件是否存在',
+      )
+    previewFile.value = fresh
+  } catch (cause) {
+    previewError.value =
+      cause instanceof Error ? cause.message : '材料加载失败，请重试'
+  } finally {
+    previewLoading.value = ''
+  }
+}
 const detailLoading = ref(false)
 const reviewVisible = ref(false)
 const reviewApprove = ref(true)
 const reviewReason = ref('')
 const busy = ref(false)
+const reviewError = ref('')
 
 const statusOptions: { value: ExemptStatus | 'all'; label: string }[] = [
   { value: 'pending', label: '待审核' },
@@ -29,20 +67,26 @@ const statusOptions: { value: ExemptStatus | 'all'; label: string }[] = [
 ]
 
 const statusTheme: Record<string, string> = {
-  pending: 'warning', approved: 'success', rejected: 'danger', withdrawn: 'default',
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'danger',
+  withdrawn: 'default',
 }
 
 const columns = [
-  { colKey: 'student', title: '学生', width: 190 },
+  { colKey: 'student', title: '学生', width: 180 },
   { colKey: 'org', title: '学院 / 班级', width: 220 },
   { colKey: 'round', title: '体测轮次', width: 220 },
-  { colKey: 'reason', title: '申请原因', width: 220 },
+  { colKey: 'reason', title: '申请原因', width: 240, ellipsis: true },
   { colKey: 'status', title: '状态', width: 100 },
-  { colKey: 'action', title: '操作', width: 120 },
+  { colKey: 'action', title: '操作', width: 120, fixed: 'right' as const },
 ]
 
 const pagination = computed(() => ({
-  current: current.value, pageSize, total: data.value.total, showPageSize: false,
+  current: current.value,
+  pageSize,
+  total: data.value.total,
+  showPageSize: false,
 }))
 
 async function refresh() {
@@ -50,10 +94,14 @@ async function refresh() {
   error.value = ''
   try {
     data.value = await exemptService.page({
-      page: current.value, pageSize, status: status.value, search: search.value.trim(),
+      page: current.value,
+      pageSize,
+      status: status.value,
+      search: search.value.trim(),
     })
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '加载失败，请稍后重试'
+    error.value =
+      cause instanceof Error ? cause.message : '加载失败，请稍后重试'
   } finally {
     loading.value = false
   }
@@ -70,6 +118,9 @@ function changePage(value: { current: number }) {
 }
 
 async function openDetail(row: ExemptApplication) {
+  previewError.value = ''
+  previewFile.value = null
+  detail.value = null
   detailLoading.value = true
   detailVisible.value = true
   try {
@@ -85,6 +136,7 @@ async function openDetail(row: ExemptApplication) {
 function openReview(approve: boolean) {
   reviewApprove.value = approve
   reviewReason.value = ''
+  reviewError.value = ''
   reviewVisible.value = true
 }
 
@@ -93,19 +145,23 @@ async function submitReview() {
   if (!application || busy.value) return
   const reason = reviewReason.value.trim()
   if (reason.length < 2) {
-    error.value = '请填写审核结论说明'
+    reviewError.value = '请填写至少 2 个字的审核结论说明'
     return
   }
   busy.value = true
-  error.value = ''
+  reviewError.value = ''
   try {
     detail.value = await exemptService.review({
-      id: application.id, approve: reviewApprove.value, reason, version: application.version,
+      id: application.id,
+      approve: reviewApprove.value,
+      reason,
+      version: application.version,
     })
     reviewVisible.value = false
     await refresh()
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '审核失败，请稍后重试'
+    reviewError.value =
+      cause instanceof Error ? cause.message : '审核失败，请稍后重试'
   } finally {
     busy.value = false
   }
@@ -120,116 +176,292 @@ function formatSize(bytes: number) {
 let firstActivation = true
 onActivated(() => {
   // keep-alive 首次挂载也会触发 activated，避免与下面的首次加载重复请求。
-  if (firstActivation) { firstActivation = false; return }
+  if (firstActivation) {
+    firstActivation = false
+    return
+  }
   void refresh()
 })
 void refresh()
 </script>
 
 <template>
-  <div class="page exempt-page">
-    <div class="page-head">
-      <div>
-        <h2>免测审核</h2>
-        <p class="hint">整次体测免测申请；通过后该轮成绩按 60 分认定，等级为及格。</p>
-      </div>
-      <div class="head-actions">
-        <t-tag v-if="data.pendingTotal" theme="warning" variant="light">待审核 {{ data.pendingTotal }} 条</t-tag>
-        <RefreshButton :loading="loading" @click="refresh" />
-      </div>
+  <div class="page-heading">
+    <div>
+      <h1>免测审核</h1>
+      <p class="subtitle">
+        审核整次体测免测申请，通过后该轮成绩按 60 分认定，等级为及格
+      </p>
     </div>
+    <div class="actions">
+      <t-tag v-if="data.pendingTotal" theme="warning" variant="light"
+        >待审核 {{ data.pendingTotal }} 条</t-tag
+      >
+      <RefreshButton :loading="loading" @click="refresh" />
+    </div>
+  </div>
 
-    <div class="toolbar">
-      <t-radio-group v-model="status" variant="default-filled" @change="filterChanged">
-        <t-radio-button v-for="option in statusOptions" :key="option.value" :value="option.value">
-          {{ option.label }}
-        </t-radio-button>
+  <ResourceError :error="error" @retry="refresh" />
+
+  <section class="panel">
+    <div class="toolbar exemption-filters">
+      <t-radio-group v-model="status" @change="filterChanged">
+        <t-radio-button
+          v-for="option in statusOptions"
+          :key="option.value"
+          :value="option.value"
+          >{{ option.label }}</t-radio-button
+        >
       </t-radio-group>
-      <t-input v-model="search" placeholder="学号 / 姓名 / 学院" clearable style="width: 260px" @enter="filterChanged" @clear="filterChanged" />
-      <t-button theme="primary" variant="outline" :loading="loading" @click="filterChanged">查询</t-button>
+      <t-input
+        v-model="search"
+        placeholder="搜索学号、姓名或学院"
+        clearable
+        @enter="filterChanged"
+        @clear="filterChanged"
+      >
+        <template #prefix-icon><SearchIcon /></template>
+      </t-input>
+      <t-button theme="primary" :loading="loading" @click="filterChanged"
+        >查询</t-button
+      >
     </div>
-
-    <t-alert v-if="error" theme="error" :message="error" />
-
-    <t-loading :loading="loading">
-      <t-table row-key="id" :data="data.items" :columns="columns" :hover="true" size="small">
+    <div class="table-toolbar">
+      <span>共 {{ data.total }} 条申请</span><span>查看材料后进行审核</span>
+    </div>
+    <div class="table-wrap">
+      <t-table
+        row-key="id"
+        :data="data.items"
+        :columns="columns"
+        :loading="loading"
+        hover
+        :pagination="pagination"
+        @page-change="changePage"
+      >
         <template #student="{ row }">
-          <div class="cell-main">{{ row.studentName }}</div>
-          <div class="cell-sub">{{ row.studentNo }}</div>
+          <div class="strong">{{ row.studentName }}</div>
+          <div class="muted">{{ row.studentNo }}</div>
         </template>
         <template #org="{ row }">
-          <div class="cell-main">{{ row.college }}</div>
-          <div class="cell-sub">{{ row.className }}</div>
+          <div>{{ row.college }}</div>
+          <div class="muted">{{ row.className }}</div>
         </template>
         <template #round="{ row }">
-          <div class="cell-main">{{ row.roundName }}</div>
-          <div class="cell-sub">{{ row.academicYear }}</div>
+          <div>{{ row.roundName }}</div>
+          <div class="muted">{{ row.academicYear }}</div>
         </template>
         <template #reason="{ row }">
-          <div class="cell-main">{{ row.reasonText }}</div>
-          <div class="cell-sub">附件 {{ row.attachments.length }} 个</div>
+          <div class="exemption-reason" :title="row.reasonText">
+            {{ row.reasonText }}
+          </div>
+          <div class="muted">{{ row.attachments.length }} 份证明材料</div>
         </template>
-        <template #status="{ row }">
-          <t-tag :theme="statusTheme[row.status]" variant="light">{{ row.statusText }}</t-tag>
-        </template>
-        <template #action="{ row }">
-          <t-button size="small" variant="text" theme="primary" @click="openDetail(row)">查看材料</t-button>
-        </template>
+        <template #status="{ row }"
+          ><t-tag :theme="statusTheme[row.status]" variant="light">{{
+            row.statusText
+          }}</t-tag></template
+        >
+        <template #action="{ row }"
+          ><t-button variant="text" theme="primary" @click="openDetail(row)"
+            >查看材料</t-button
+          ></template
+        >
+        <template #empty
+          ><t-empty
+            :description="
+              error ? '申请加载失败，请重新加载' : '没有符合条件的免测申请'
+            "
+        /></template>
       </t-table>
-      <t-empty v-if="!loading && !data.items.length" description="没有符合条件的申请" />
-    </t-loading>
+    </div>
+  </section>
 
-    <t-pagination v-if="data.total > pageSize" :current="pagination.current" :page-size="pagination.pageSize"
-      :total="pagination.total" :show-page-size="false" @change="changePage" />
-
-    <t-drawer v-model:visible="detailVisible" header="免测申请材料" size="520px" :footer="false">
-      <t-loading :loading="detailLoading">
-        <template v-if="detail">
-          <div class="detail-row"><span class="detail-label">学生</span>{{ detail.studentName }} · {{ detail.studentNo }}</div>
-          <div class="detail-row"><span class="detail-label">学院班级</span>{{ detail.college }} · {{ detail.className }}</div>
-          <div class="detail-row"><span class="detail-label">体测轮次</span>{{ detail.roundName }} · {{ detail.academicYear }}</div>
-          <div class="detail-row"><span class="detail-label">申请原因</span>{{ detail.reasonText }}</div>
-          <div class="detail-row"><span class="detail-label">提交时间</span>{{ detail.submittedAt }}</div>
-          <div class="detail-row" v-if="detail.reviewReason"><span class="detail-label">审核说明</span>{{ detail.reviewReason }}</div>
-
-          <h4 class="detail-title">证明材料</h4>
-          <div v-for="file in detail.attachments" :key="file.id" class="attachment">
-            <div class="attachment-name">{{ file.fileName }}</div>
-            <div class="attachment-meta">{{ formatSize(file.sizeBytes) }}</div>
-            <a v-if="file.url" :href="file.url" target="_blank" rel="noreferrer">打开</a>
-            <span v-else class="cell-sub">链接生成失败</span>
-          </div>
-          <t-empty v-if="!detail.attachments.length" description="无附件" />
-
-          <div v-if="detail.status === 'pending'" class="detail-actions">
-            <t-button theme="danger" variant="outline" @click="openReview(false)">驳回</t-button>
-            <t-button theme="primary" @click="openReview(true)">通过</t-button>
-          </div>
+  <t-dialog
+    placement="center"
+    dialog-class-name="exemption-detail-dialog"
+    :z-index="2300"
+    :visible="detailVisible"
+    header="免测申请材料"
+    width="min(900px, calc(100vw - 48px))"
+    :close-btn="!busy && !reviewVisible"
+    :close-on-overlay-click="false"
+    :close-on-esc-keydown="!busy && !previewFile && !reviewVisible"
+    :footer="!!detail && detail.status === 'pending' && !detailLoading"
+    @close="!busy && (detailVisible = false)"
+  >
+    <t-loading :loading="detailLoading">
+      <template v-if="detail">
+        <div class="exemption-detail-heading">
+          <h2>{{ detail.studentName }}</h2>
+          <t-tag :theme="statusTheme[detail.status]" variant="light">{{
+            detail.statusText
+          }}</t-tag>
+        </div>
+        <p class="muted exemption-student-no">学号 {{ detail.studentNo }}</p>
+        <t-descriptions :column="1" :label-style="{ width: '88px' }">
+          <t-descriptions-item label="学院 / 班级"
+            >{{ detail.college }} · {{ detail.className }}</t-descriptions-item
+          >
+          <t-descriptions-item label="体测轮次"
+            >{{ detail.roundName }} ·
+            {{ detail.academicYear }}</t-descriptions-item
+          >
+          <t-descriptions-item label="申请原因"
+            ><span class="exemption-long-text">{{
+              detail.reasonText
+            }}</span></t-descriptions-item
+          >
+          <t-descriptions-item label="提交时间">{{
+            detail.submittedAt
+          }}</t-descriptions-item>
+        </t-descriptions>
+        <div class="exemption-section-heading">
+          <h2>证明材料</h2>
+          <span class="muted">{{ detail.attachments.length }} 份附件</span>
+        </div>
+        <t-alert v-if="previewError" theme="warning" :message="previewError" />
+        <t-list v-if="detail.attachments.length" split>
+          <t-list-item v-for="file in detail.attachments" :key="file.id">
+            <div class="exemption-file">
+              <FileIcon size="22" class="primary" />
+              <div class="exemption-file-info">
+                <div class="exemption-file-name" :title="file.fileName">
+                  {{ file.fileName }}
+                </div>
+                <div class="muted">{{ formatSize(file.sizeBytes) }}</div>
+              </div>
+            </div>
+            <template #action
+              ><t-button
+                variant="text"
+                theme="primary"
+                :loading="previewLoading === file.id"
+                @click="previewAttachment(file)"
+                >{{ file.url ? '预览' : '获取预览' }}</t-button
+              ></template
+            >
+          </t-list-item>
+        </t-list>
+        <t-empty v-else description="未上传证明材料" />
+        <template v-if="detail.reviewReason">
+          <div class="exemption-section-heading"><h2>审核结果</h2></div>
+          <t-descriptions :column="1" :label-style="{ width: '88px' }">
+            <t-descriptions-item label="审核说明"
+              ><span class="exemption-long-text">{{
+                detail.reviewReason
+              }}</span></t-descriptions-item
+            >
+            <t-descriptions-item v-if="detail.reviewerName" label="审核人">{{
+              detail.reviewerName
+            }}</t-descriptions-item>
+            <t-descriptions-item v-if="detail.reviewedAt" label="审核时间">{{
+              detail.reviewedAt
+            }}</t-descriptions-item>
+          </t-descriptions>
         </template>
-      </t-loading>
-    </t-drawer>
+      </template>
+    </t-loading>
+    <template #footer
+      ><div class="actions exemption-review-actions">
+        <t-button
+          theme="danger"
+          variant="outline"
+          :disabled="busy"
+          @click="openReview(false)"
+          >驳回申请</t-button
+        ><t-button theme="primary" :disabled="busy" @click="openReview(true)"
+          >通过申请</t-button
+        >
+      </div></template
+    >
+  </t-dialog>
 
-    <t-dialog v-model:visible="reviewVisible" :header="reviewApprove ? '通过免测申请' : '驳回免测申请'"
-      :confirm-btn="{ content: reviewApprove ? '确认通过' : '确认驳回', loading: busy }"
-      @confirm="submitReview">
-      <p class="hint">{{ reviewApprove ? '通过后系统将为该轮体测生成 60 分免测成绩，请确认材料属实。' : '驳回后学生可修改材料重新提交。' }}</p>
-      <t-textarea v-model="reviewReason" :maxlength="500" placeholder="请填写审核结论说明（必填）" :autosize="{ minRows: 3 }" />
-    </t-dialog>
-  </div>
+  <AttachmentPreview :file="previewFile" @close="previewFile = null" />
+  <t-dialog
+    placement="center"
+    :z-index="2400"
+    :visible="reviewVisible"
+    :header="reviewApprove ? '通过免测申请' : '驳回免测申请'"
+    :confirm-btn="{
+      content: reviewApprove ? '确认通过' : '确认驳回',
+      theme: reviewApprove ? 'primary' : 'danger',
+      loading: busy,
+    }"
+    :cancel-btn="{ content: '取消', disabled: busy }"
+    :close-btn="!busy"
+    :close-on-esc-keydown="!busy && !previewFile"
+    :close-on-overlay-click="false"
+    @close="!busy && (reviewVisible = false)"
+    @confirm="submitReview"
+  >
+    <t-alert
+      :theme="reviewApprove ? 'info' : 'warning'"
+      :message="
+        reviewApprove
+          ? '通过后，该轮体测将生成 60 分免测成绩，请确认申请材料属实。'
+          : '驳回后，学生可修改材料重新提交。请说明需要补充或修改的内容。'
+      "
+    />
+    <t-alert v-if="reviewError" theme="error" :message="reviewError" />
+    <t-form label-align="top"
+      ><t-form-item label="审核说明" required-mark
+        ><t-textarea
+          v-model="reviewReason"
+          :disabled="busy"
+          :maxlength="500"
+          placeholder="请填写审核结论说明，学生可查看此内容"
+          :autosize="{ minRows: 4, maxRows: 8 }" /></t-form-item
+    ></t-form>
+  </t-dialog>
 </template>
 
 <style scoped>
-.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.head-actions { display: flex; align-items: center; gap: 12px; }
-.hint { color: var(--td-text-color-secondary); font-size: 12px; margin: 4px 0 0; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0; }
-.cell-main { font-size: 13px; color: var(--td-text-color-primary); }
-.cell-sub { font-size: 12px; color: var(--td-text-color-placeholder); }
-.detail-row { margin-bottom: 10px; font-size: 13px; line-height: 1.6; }
-.detail-label { display: inline-block; width: 72px; color: var(--td-text-color-secondary); }
-.detail-title { margin: 20px 0 8px; font-size: 14px; }
-.attachment { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--td-component-stroke); }
-.attachment-name { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attachment-meta { font-size: 12px; color: var(--td-text-color-placeholder); }
-.detail-actions { display: flex; gap: 12px; margin-top: 24px; }
+:global(.exemption-detail-dialog .t-dialog__body) {
+  max-height: calc(90vh - 160px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.exemption-filters .t-radio-group {
+  flex-shrink: 0;
+}
+.exemption-reason {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exemption-detail-heading,
+.exemption-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.exemption-student-no {
+  margin: 8px 0 24px;
+}
+.exemption-section-heading {
+  margin: 28px 0 12px;
+}
+.exemption-long-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.exemption-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.exemption-file-info {
+  min-width: 0;
+}
+.exemption-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exemption-review-actions {
+  justify-content: flex-end;
+}
 </style>

@@ -1,0 +1,39 @@
+{
+  "envId": "sports-project-dev-d0c0vbf2ec085",
+  "observedAt": "2026-11-29T07:07:07.956Z",
+  "periodStart": "2026-11-26 13:31:36",
+  "periodEnd": "2026-12-26 23:59:59",
+  "periodTimeZone": "Asia/Shanghai",
+  "totalPoints": 330000,
+  "reportedUsedPoints": 19147.36,
+  "reportedUsedPercent": 5.8,
+  "reportedRemainingPoints": 310852.64,
+  "thresholds": [
+    {
+      "percent": 80,
+      "points": 264000,
+      "reached": false
+    },
+    {
+      "percent": 90,
+      "points": 297000,
+      "reached": false
+    },
+    {
+      "percent": 95,
+      "points": 313500,
+      "reached": false
+    }
+  ],
+  "severity": "normal",
+  "databaseOnlyRemainingEstimate": 231222,
+  "remainingAfterReportedUsageAndFutureDatabaseEstimate": 79631,
+  "estimateIncludesFutureOtherServices": false,
+  "usageMayBeDelayed": true,
+  "notificationSent": false,
+  "automaticallyScheduled": false,
+  "requestIds": [
+    "3b180d05-bab7-4562-8276-cc7ae42404bc",
+    "8b2c64af-35f4-4f6e-8f33-099f487664e1"
+  ]
+}

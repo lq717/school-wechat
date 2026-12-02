@@ -24,6 +24,7 @@ defineEmits<{ navigate: [value: string] }>()
 const current=ref(1)
 const {data,loading,error,refresh}=useResource(()=>managementService.getSessionPage({page:current.value,pageSize:20,search:search.value,...(state.value==='all'?{}:{state:state.value}),...(date.value?{date:date.value}:{})}),{items:[] as AdminSession[],total:0})
 const {data:rounds,error:roundError,refresh:refreshRounds}=useResource(()=>managementService.getRounds(),[] as import('../services/management').Round[])
+const {data:colleges,error:collegeError,refresh:refreshColleges}=useResource(()=>managementService.getColleges(),[] as import('../../../shared/colleges').College[])
 const roundVisible=ref(false),roundForm=reactive({name:'',academicYear:'',sequence:1})
 async function createRound(){if(await run(()=>managementService.createRound(roundForm))){roundVisible.value=false;await refreshRounds()}}
 const { busy, actionError, run } = useMutation()
@@ -38,6 +39,7 @@ function initial(): SessionInput {
   d.setDate(d.getDate() + 1)
   const date = toDateKey(d.getTime())
   return {
+    collegeIds:[],collegeYears:[],bookingOpenAt:null,
     roundId: rounds.value.length===1?rounds.value[0]!.id:'',
     cancelUntil:date+' 13:00',
     title: '',
@@ -56,6 +58,7 @@ const filtered=computed(()=>data.value.items)
 const pagination=computed(()=>({current:current.value,pageSize:20,total:data.value.total,showPageSize:false}))
 function changePage(value:{current:number}){current.value=value.current;void refresh()}
 const columns = [
+  { colKey:'scope',title:'适用学院 / 年级',width:230 },
   { colKey: 'title', title: '场次名称', width: 220 },
   { colKey: 'date', title: '日期 / 时段', width: 200 },
   { colKey: 'location', title: '测试地点', width: 200 },
@@ -65,12 +68,14 @@ const columns = [
   { colKey: 'actions', title: '操作', width: 195, fixed: 'right' as const },
 ]
 function open(session?: AdminSession) {
+  void refreshColleges()
   editing.value = session || null
   Object.assign(
     form,
     session
       ? {
           ...session,
+          collegeIds:[...(session.collegeIds||[])],collegeYears:[...(session.collegeYears||[])],bookingOpenAt:session.bookingOpenAt||null,
           bookingDeadline: session.bookingDeadline.replace('T', ' '),
           cancelUntil: session.cancelUntil?.replace('T',' ') || session.bookingDeadline.replace('T',' '),
           checkInDeadline: session.checkInDeadline.replace('T', ' '),
@@ -86,6 +91,7 @@ async function save() {
       adminService.saveSession(
         {
           ...form,
+          bookingOpenAt:form.bookingOpenAt?.replace(' ','T')||null,
           bookingDeadline: form.bookingDeadline.replace(' ', 'T'),
           cancelUntil: form.cancelUntil?.replace(' ','T'),
           checkInDeadline: form.date + 'T' + form.endTime,
@@ -122,7 +128,7 @@ async function confirmState() {
 function closeDrawer() {
   if (!busy.value) drawer.value = false
 }
-onActivated(()=>{void refresh();void refreshRounds()})
+onActivated(()=>{void refresh();void refreshRounds();void refreshColleges()})
 </script>
 <template>
   <div class="page-heading sessions-heading">
@@ -137,7 +143,7 @@ onActivated(()=>{void refresh();void refreshRounds()})
       </t-button>
     </div>
   </div>
-  <ResourceError :error="roundError" @retry="refreshRounds" /><ResourceError :error="error" @retry="refresh" />
+  <ResourceError :error="collegeError" @retry="refreshColleges"/><ResourceError :error="roundError" @retry="refreshRounds" /><ResourceError :error="error" @retry="refresh" />
   <section class="panel">
     <div class="toolbar">
       <t-input
@@ -173,7 +179,7 @@ onActivated(()=>{void refresh();void refreshRounds()})
         hover
         :pagination="pagination"
         @page-change="changePage"
-        ><template #title="{ row }"
+        ><template #scope="{row}">{{(row.collegeIds||[]).length?row.collegeIds.map((id:string)=>colleges.find(c=>c.id===id)?.name||'学院信息待刷新').join('、'):'全部学院'}}<br/>{{(row.collegeYears||[]).length?row.collegeYears.map((year:number)=>'大'+['一','二','三','四'][year-1]).join('、'):'全部年级'}}</template><template #title="{ row }"
           ><div class="strong">{{ row.title }}</div>
           <span class="muted">预约时段内扫码入场</span></template
         ><template #date="{ row }"
@@ -250,6 +256,9 @@ onActivated(()=>{void refresh();void refreshRounds()})
           :maxlength="50"
           placeholder="如：秋季体测 · 第二批"
       /></t-form-item>
+      <t-form-item label="适用学院"><t-select v-model="form.collegeIds" multiple filterable clearable :disabled="!!editing?.booked" placeholder="全部学院（可多选指定学院）"><t-option v-for="college in colleges" :key="college.id" :value="college.id" :label="college.name"/></t-select></t-form-item>
+      <t-form-item label="适用年级"><t-select v-model="form.collegeYears" multiple clearable :disabled="!!editing?.booked" placeholder="全部年级（可多选指定年级）"><t-option v-for="(label,index) in ['大一','大二','大三','大四']" :key="index" :value="index+1" :label="label"/></t-select></t-form-item>
+      <p class="muted">学院与年级均符合的学生才可预约；留空表示该项不限。</p>
       <div class="form-grid">
         <t-form-item label="测试日期" required-mark
           ><t-date-picker
@@ -279,7 +288,7 @@ onActivated(()=>{void refresh();void refreshRounds()})
           v-model="form.location"
           :maxlength="80"
           :disabled="!!editing?.booked" /></t-form-item
-      ><t-form-item label="预约截止" required-mark
+      ><t-form-item label="预约开放时间"><t-date-picker v-model="form.bookingOpenAt" enable-time-picker clearable format="YYYY-MM-DD HH:mm" placeholder="立即开放"/></t-form-item><t-form-item label="预约截止" required-mark
         ><t-date-picker
           v-model="form.bookingDeadline"
           enable-time-picker

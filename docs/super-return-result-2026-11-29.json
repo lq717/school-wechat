@@ -1,0 +1,10 @@
+{
+  "localTypeAndFrontendRegressionPassed": true,
+  "normalRoleAndDirectRouteGuardsTestedLocally": true,
+  "nativeSuperLoginPassed": true,
+  "nativeTeacherReturnToSelectorPassed": true,
+  "nativeStudentReturnToSelectorPassed": true,
+  "loginTitle": "账号登录",
+  "cloudConfigurationChanged": false,
+  "physicalDeviceTested": false
+}

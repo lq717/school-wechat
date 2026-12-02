@@ -11,6 +11,7 @@ async function session(tx: BookingTransaction, id: string): Promise<SessionRecor
 }
 async function available(tx: BookingTransaction, target: SessionRecord, now: number) {
   if (target.state !== 'open') throw new BusinessError('SESSION_UNAVAILABLE', '场次暂不可预约')
+  if(target.bookingOpenAt!==undefined&&now<target.bookingOpenAt)throw new BusinessError('SESSION_UNAVAILABLE','预约尚未开放')
   if (now >= target.bookingDeadline) throw new BusinessError('BOOKING_DEADLINE_PASSED', '预约已截止')
   if (await tx.countOccupied(target.id) >= target.capacity) throw new BusinessError('SESSION_FULL', '场次已约满')
 }
@@ -49,6 +50,7 @@ export function createAppointmentCore(store: BookingStore, issuer: Issuer) {
         if (command.action === 'createBooking') {
           await tx.lockSessions([command.input.slotId])
           const target = await session(tx, command.input.slotId)
+          await tx.assertEligible(actor.studentId,target.id)
           now = await tx.now()
           if (await tx.findActive(actor.studentId, target.roundId)) throw new BusinessError('DUPLICATE_BOOKING', '本轮已有有效预约，请改约')
           if(await tx.hasApprovedExemption(actor.studentId,target.roundId))throw new BusinessError('EXEMPT_STATE_CONFLICT','本轮已通过免测，无需预约')
@@ -87,6 +89,7 @@ export function createAppointmentCore(store: BookingStore, issuer: Issuer) {
               eventAction = 'cancel'
             } else {
               const target = await session(tx, targetId)
+              await tx.assertEligible(actor.studentId,target.id)
               if (target.id === original.id || target.roundId !== booking.roundId) throw new BusinessError('SESSION_UNAVAILABLE', '请选择本轮其他场次')
               if(await tx.hasApprovedExemption(actor.studentId,target.roundId))throw new BusinessError('EXEMPT_STATE_CONFLICT','本轮已通过免测，无需预约')
               await available(tx, target, now)

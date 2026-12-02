@@ -1,0 +1,13 @@
+{
+  "checks": [
+    "owner_native_login",
+    "student_home_uses_target_and_displays_persistent_banner",
+    "student_sessions_read_and_banner",
+    "student_results_read_and_banner",
+    "student_profile_read_and_banner",
+    "impersonated_business_write_rejected",
+    "exit_restores_same_owner_token_and_workbench",
+    "five_functions_active_original_runtime_security_configuration_preserved"
+  ],
+  "physicalDeviceTested": false
+}

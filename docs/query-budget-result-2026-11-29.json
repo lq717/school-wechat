@@ -1,0 +1,42 @@
+{
+  "checks": [
+    {
+      "name": "teacher_workbench_only_bounded_summary",
+      "requests": 1
+    },
+    {
+      "name": "teacher_list_one_page_no_full_sessions_or_filter_prefetch",
+      "requests": 1
+    },
+    {
+      "name": "session_filter_loads_only_when_opened",
+      "requests": 1
+    },
+    {
+      "name": "student_home_zero_booking_or_grade_queries",
+      "requests": 0
+    },
+    {
+      "name": "student_booking_page_is_server_paginated",
+      "requests": 1
+    },
+    {
+      "name": "student_results_one_summary_page_one_selected_detail",
+      "requests": 2
+    },
+    {
+      "name": "calendar_one_month_summary_and_one_day_page",
+      "requests": 1,
+      "slotRows": 5,
+      "dayRows": 3
+    },
+    {
+      "name": "visible_calendar_idle_32_seconds_no_background_polling",
+      "requests": 0
+    },
+    {
+      "name": "four_functions_active_original_runtime_configuration_preserved"
+    }
+  ],
+  "physicalDeviceTested": false
+}

@@ -5,6 +5,7 @@ export interface SessionRecord {
   startAt: number
   endAt: number
   bookingDeadline: number
+  bookingOpenAt?: number
   cancelUntil: number
   capacity: number
   state: 'open' | 'paused' | 'closed'

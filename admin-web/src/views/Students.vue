@@ -15,10 +15,12 @@ import { useResource, useMutation } from '../composables/resource'
 import { downloadCsv, fileFromEvent } from '../utils/files'
 import { parseCsv } from '../../../miniprogram/admin/services/csv'
 import ResourceError from '../components/ResourceError.vue'
+import {schoolAccess} from '../services/auth'
 
 defineEmits<{ navigate: [value: string] }>()
 const current=ref(1)
 const {data,loading,error,refresh}=useResource(()=>managementService.getStudentPage({page:current.value,pageSize:20,search:search.value,...(college.value==='all'?{}:{college:college.value})}),{items:[] as AdminStudent[],total:0,colleges:[] as string[]})
+const {data:collegeDirectory,error:collegeError,refresh:refreshColleges}=useResource(()=>schoolAccess.value?managementService.getColleges():Promise.resolve([]),[] as import('../../../shared/colleges').College[])
 const { busy, actionError, run } = useMutation()
 const search = ref(''),
   college = ref('all'),
@@ -34,7 +36,7 @@ watch([search, college], () => {
   current.value=1
   void refresh()
 })
-const colleges=computed(()=>data.value.colleges)
+const colleges=computed(()=>schoolAccess.value?collegeDirectory.value.map(row=>row.name):data.value.colleges)
 const list=computed(()=>data.value.items)
 const preview = computed(() => {
   try {
@@ -132,15 +134,15 @@ async function confirmImport() {
     await refresh()
   }
 }
-onActivated(refresh)
+onActivated(()=>{void refresh();if(schoolAccess.value)void refreshColleges()})
 </script>
 <template>
   <div class="page-heading">
     <div>
       <h1>学生名单</h1>
-      <p class="subtitle">维护学生档案，导入名单并批量调整学院、班级</p>
+      <p class="subtitle">{{schoolAccess?'维护学生档案，导入名单并批量调整学院、班级':'查看本院学生基本信息'}}</p>
     </div>
-    <div class="actions">
+    <div v-if="schoolAccess" class="actions">
       <t-button variant="outline" @click="template">下载模板</t-button
       ><t-button theme="primary" :loading="busy" @click="fileInput?.click()"
         ><template #icon><UploadIcon /></template>导入学生名单</t-button
@@ -153,7 +155,7 @@ onActivated(refresh)
       />
     </div>
   </div>
-  <ResourceError :error="error" @retry="refresh" /><t-alert
+  <ResourceError :error="collegeError" @retry="refreshColleges"/><ResourceError :error="error" @retry="refresh" /><t-alert
     v-if="actionError && !edit && !importDialog"
     theme="error"
     class="error-box"
@@ -174,13 +176,13 @@ onActivated(refresh)
           :label="name" /></t-select
       ><RefreshButton variant="outline" :loading="loading" @click="refresh"
         >刷新</RefreshButton
-      ><t-button class="push-right" variant="outline" @click="exportRows"
+      ><t-button v-if="schoolAccess" class="push-right" variant="outline" @click="exportRows"
         ><template #icon><DownloadIcon /></template>导出当前名单</t-button
       >
     </div>
     <div class="table-toolbar">
       <span>共 {{ list.length }} 人 · 已选择 {{ selected.length }} 人</span
-      ><t-button
+      ><t-button v-if="schoolAccess"
         theme="primary"
         variant="text"
         :disabled="!selected.length"
@@ -192,7 +194,7 @@ onActivated(refresh)
       <t-table
         row-key="id"
         :data="list"
-        :columns="columns"
+        :columns="schoolAccess?columns:columns.filter(column=>column.colKey!=='row-select')"
         :selected-row-keys="selected"
         :loading="loading"
         hover
@@ -222,7 +224,7 @@ onActivated(refresh)
     </p>
     <t-form label-align="top"
       ><t-form-item label="学院"
-        ><t-input v-model="patch.college" :maxlength="60" /></t-form-item
+        ><t-select v-model="patch.college" filterable placeholder="请选择学院"><t-option v-for="item in collegeDirectory" :key="item.id" :value="item.name" :label="item.name"/></t-select></t-form-item
       ><t-form-item label="班级"
         ><t-input
           v-model="patch.className"

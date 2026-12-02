@@ -9,6 +9,7 @@ export interface BookingTransaction {
   lockRequest(accountId: string, action: string, requestId: string): Promise<void>
   lockStudent(studentId: string): Promise<void>
   lockSessions(ids: string[]): Promise<void>
+  assertEligible(studentId:string,sessionId:string):Promise<void>
   now(): Promise<number>
   getRequest(key: string): Promise<IdempotentResult | null>
   putRequest(key: string, response: IdempotentResult): Promise<void>

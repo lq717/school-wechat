@@ -1,0 +1,16 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="messages-page">
+ <page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
+  <view wx:if="{{detail}}" class="card notice-detail"><view class="notice-title">{{detail.title}}</view><view class="muted">{{detail.category==='policy'?'政策变更':'体测安排'}} · {{detail.date}}</view><text class="notice-body" user-select>{{detail.body}}</text></view>
+  <block wx:else>
+   <view class="message-summary">学校通知 · {{unread}} 条未读</view>
+   <view class="list"><t-cell wx:for="{{items}}" wx:key="id" title="{{item.title}}" description="{{(item.category==='policy'?'政策变更':'体测安排')+' · '+item.date}}" aria-label="{{item.title+(item.readAt?'，已读':'，未读')}}" arrow data-id="{{item.id}}" bind:click="open"><view wx:if="{{!item.readAt}}" slot="note" class="message-unread"><t-badge dot aria-label="未读消息" /></view></t-cell></view>
+   <view wx:if="{{!items.length}}" class="empty-state">暂无通知</view>
+   <view class="row message-pager" wx:if="{{total>pageSize}}">
+    <view class="message-page-button"><t-button size="small" variant="outline" block disabled="{{page<=1||loading}}" bind:tap="prev">上一页</t-button></view>
+    <text class="message-page-info">第 {{page}} / {{pageCount}} 页</text>
+    <view class="message-page-button"><t-button size="small" variant="outline" block disabled="{{page*pageSize>=total||loading}}" bind:tap="next">下一页</t-button></view>
+   </view>
+  </block>
+ </page-state>
+</view>

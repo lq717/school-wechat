@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
+    "dev:local": "node scripts/local-dev.cjs",
     "check": "node scripts/check.cjs",
     "postinstall": "node scripts/prepare-assets.cjs",
     "prepare:assets": "node scripts/prepare-assets.cjs"

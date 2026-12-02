@@ -7,15 +7,25 @@ import {
   ViewListIcon,
 } from 'tdesign-icons-vue-next'
 import Accounts from '../views/Accounts.vue'
+import Notifications from '../views/Notifications.vue'
 import Overview from '../views/Overview.vue'
 import Sessions from '../views/Sessions.vue'
 import Bookings from '../views/Bookings.vue'
 import Students from '../views/Students.vue'
 import Results from '../views/Results.vue'
 import ImportResults from '../views/ImportResults.vue'
+import CollegeReports from '../views/CollegeReports.vue'
+import Colleges from '../views/Colleges.vue'
+import {defineAsyncComponent} from 'vue'
+const Statistics=defineAsyncComponent(()=>import('../views/ReportsWorkspace.prototype.vue'))
+import type {AccessContext} from '../../../shared/access'
 import Exemptions from '../views/Exemptions.vue'
 
 export const pages = [
+  {id:'notifications',title:'通知中心',icon:ViewListIcon,component:Notifications,cacheName:'NotificationsPage'},
+  {id:'statistics',title:'体测统计',icon:ChartBarIcon,component:Statistics,cacheName:'StatisticsPage'},
+  {id:'colleges',title:'学院管理',icon:UserIcon,component:Colleges,cacheName:'CollegesPage'},
+  {id:'college-reports',title:'本院体测成绩',icon:ChartBarIcon,component:CollegeReports,cacheName:'CollegeReportsPage'},
   {id:'accounts',title:'账号管理',icon:UserIcon,component:Accounts,cacheName:'AccountsPage'},
   {
     id: 'overview',
@@ -68,6 +78,11 @@ export const pages = [
   },
 ] as const
 export type PageId = (typeof pages)[number]['id']
+export function canOpenPage(id:PageId,access:AccessContext|null):boolean {
+  if(access?.level==='school')return id!=='college-reports'
+  if(access?.level!=='college')return false
+  return id==='notifications'||id==='overview'||(id==='students'&&access.permissions.includes('students.view'))||(id==='college-reports'&&access.permissions.includes('reports.view'))
+}
 export function isPageId(value: unknown): value is PageId {
   return pages.some((page) => page.id === value)
 }

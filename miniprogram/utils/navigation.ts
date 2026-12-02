@@ -1,4 +1,5 @@
 export const routes = {
+  messages: '/pages/messages/messages',
   home: '/pages/index/index',
   sessions: '/pages/sessions/sessions',
   confirm: '/pages/booking-confirm/booking-confirm',

@@ -3,7 +3,9 @@ import type { MutationResult } from './booking'
 import type { BackendAuthService, TestRound } from './auth'
 import type { AdminContact } from '../miniprogram/models/support'
 import type { AdministrationService, ManagementReadService } from './administration'
+import type {College} from './colleges'
 import type { ExemptService } from './exemption'
+import type {NotificationService} from './notifications'
 
 // 推导而非复制 Service 的所有方法签名，避免前端修改后契约静默漂移。
 type Methods<T> = {
@@ -12,10 +14,12 @@ type Methods<T> = {
     : never
 }
 export interface ServiceContracts {
-  auth: Methods<BackendAuthService & { getAdminContact(): Promise<AdminContact> }>
+  auth: Methods<BackendAuthService & NotificationService & { getAdminContact(): Promise<AdminContact> }>
   appointment: Methods<AppointmentService & Pick<ExemptService, 'getExemptRounds' | 'submitExemption' | 'withdrawExemption' | 'getMyExemptions'>>
   fitness: Methods<ResultService>
   admin: Methods<AdminService & AdministrationService & ManagementReadService & Pick<ExemptService, 'getExemptionPage' | 'getExemptionDetail' | 'reviewExemption'> & {
+    getColleges():Promise<College[]>
+    saveCollege(input:{id?:string;version?:number;name:string}):Promise<{id:string;name:string}>
     createRound(input: { name: string; academicYear: string; sequence?: number }): Promise<TestRound>
     getRounds(): Promise<TestRound[]>
     setAdminContact(input: AdminContact): Promise<AdminContact>

@@ -9,7 +9,11 @@ import { createAdmin } from './admin'
 import {createImpersonation} from './impersonation'
 import {createQueryPages} from './query-pages'
 import {createExemptions} from './exemptions'
+import {createNotifications} from './notifications'
 import {checkinStaff} from './models'
+import type {Actor} from './models'
+import {randomUUID} from 'node:crypto'
+import {sessionEligibility} from './colleges'
 import {createSlotBrowser} from './slot-browser'
 import { envelope, object, uuid, academicYear, bad } from './validation'
 import { studentId, booking, bookingSelect, slot, sessionSelect, report, reportSelect } from './models'
@@ -26,10 +30,13 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
   const pages=createQueryPages(pool,crypto.open)
   const browseSlots=createSlotBrowser(pool,crypto.open)
   const exemptions=createExemptions(pool)
+  const notifications=createNotifications(pool)
   return {
     async dispatch(group:string,value:unknown,wechat?:WechatIdentity):Promise<ApiResult<unknown>>{
+      let auditActor:Actor|undefined, auditAction=''
       try{
         const {action,args,accessToken,impersonationId}=envelope(value)
+        auditAction=group+'.'+action
         if(impersonationId&&group==='auth'&&['login','refresh','logout','startImpersonation','endImpersonation'].includes(action))bad('身份操作不能携带代入上下文')
         let data:unknown
         if(group==='auth'&&action==='login'){
@@ -43,13 +50,16 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
           data=await auth.logout(accessToken)
         }else{
           const owner=await auth.resolve(accessToken)
+          auditActor=owner
           if(group==='auth'&&action==='startImpersonation')return {success:true,data:await impersonation.start(owner,args[0])}
           if(group==='auth'&&action==='endImpersonation')return {success:true,data:await impersonation.end(owner,args[0])}
           const actor=impersonationId?await impersonation.resolve(owner,impersonationId,group,action):owner
+          if(group==='auth'&&['getMessage','getMessagePage','getNotificationPage','getNotificationReceipts','saveNotification','publishNotification'].includes(action))return {success:true,data:await notifications(actor,action,args)}
           if(group==='auth'){
             switch(action){
               case 'getStudent':data=await auth.getStudent(actor);break
-              case 'getSession':data={student:await auth.getStudent(actor),roles:actor.roles};break
+              case 'getSession':data={student:await auth.getStudent(actor),roles:actor.roles,access:actor.access};break
+              case 'setAccountAccess':data=await auth.setAccountAccess(actor,args[0]);break
               case 'provisionAccount':data=await auth.provision(actor,args[0]);break
               case 'resetPassword':data=await auth.resetPassword(actor,args[0],args[1]);break
               case 'linkAccount':data=await auth.linkAccount(actor,args[0]);break
@@ -74,7 +84,7 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
             if(['getSlots','getSlot'].includes(action)){
               const id=action==='getSlot'?uuid(args[0]):null
               data=await read(pool,async c=>{
-                const rows=(await c.query(sessionSelect+(id?' WHERE s.id=$1':" WHERE s.end_at >= (date_trunc('day',clock_timestamp() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai') ORDER BY s.start_at"),id?[id]:[])).rows
+                const rows=(await c.query(sessionSelect+(id?' WHERE s.id=$1 AND '+sessionEligibility('$2'):" WHERE s.end_at >= (date_trunc('day',clock_timestamp() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai') AND "+sessionEligibility('$1')+' ORDER BY s.start_at'),id?[id,person]:[person])).rows
                 const now=await dbNow(c),result=rows.map(x=>slot(x,now))
                 if(id&&!result.length)throw new BusinessError('NOT_FOUND','场次不存在')
                 return id?result[0]:result
@@ -137,7 +147,14 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
           }else bad('未知云函数')
         }
         return {success:true,data}
-      }catch(error){return failure(error)}
+      }catch(error){
+        if(auditActor&&error instanceof BusinessError&&error.code==='FORBIDDEN'){
+          // 只记录可信身份与操作名；不记录密码、令牌、请求体或学生明细。
+          try { await read(pool,c=>c.query('INSERT INTO fitness.admin_events(id,actor_id,action) VALUES($1,$2,$3)',[randomUUID(),auditActor!.accountId,'access_denied:'+auditAction])) }
+          catch { return failure(new BusinessError('INTERNAL_ERROR','权限审计暂不可用，请稍后重试')) }
+        }
+        return failure(error)
+      }
     },
   }
 }

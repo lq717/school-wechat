@@ -7,4 +7,7 @@
 \ir migrations/0005_backend_permissions.sql
 \ir migrations/0006_super_administrator.sql
 \ir migrations/0007_login_attempt_limits.sql
+\ir migrations/0008_college_rbac.sql
 \ir migrations/0008_exempt_application.sql
+\ir migrations/0009_colleges_session_scope.sql
+\ir migrations/0010_notifications.sql

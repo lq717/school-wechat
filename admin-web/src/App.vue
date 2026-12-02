@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ChartBarIcon,
   LogoutIcon,
@@ -10,14 +10,15 @@ import {
   MoonIcon,
   SunnyIcon,
 } from 'tdesign-icons-vue-next'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { Submenu as TSubmenu, MessagePlugin } from 'tdesign-vue-next'
 import RefreshButton from './components/RefreshButton.vue'
 import {pendingResourceRequests} from './composables/resource'
 import Login from './views/Login.vue'
-import { restoreSession, logout as serverLogout } from './services/auth'
+import { restoreSession, logout as serverLogout, access } from './services/auth'
+import CollegeOverview from './views/CollegeOverview.vue'
 import WorkspaceTabs from './layout/WorkspaceTabs.vue'
 import AppearanceSettings from './layout/AppearanceSettings.vue'
-import { pages, isPageId } from './workspace/pages'
+import { pages, isPageId, canOpenPage } from './workspace/pages'
 import type { PageId } from './workspace/pages'
 import { useWorkTabs } from './composables/work-tabs'
 import { useAppearance } from './composables/appearance'
@@ -72,8 +73,21 @@ let destination: PageId = isPageId(initial) ? initial : 'overview'
 const current = computed(
   () => pages.find((item) => item.id === page.value) || pages[0],
 )
+const visiblePages=computed(()=>pages.filter(item=>canOpenPage(item.id,access.value)))
+const menuGroups = [
+  {id:'testing',title:'体测业务',ids:['sessions','bookings','exemptions','students']},
+  {id:'results',title:'成绩与统计',ids:['results','import','statistics','college-reports']},
+  {id:'messages',title:'通知中心',ids:['notifications']},
+  {id:'organization',title:'组织与账号',ids:['colleges','accounts']},
+]
+const visibleMenuGroups=computed(()=>menuGroups.map(group=>({...group,items:group.ids.flatMap(id=>visiblePages.value.filter(item=>item.id===id))})).filter(group=>group.items.length))
+const expandedGroups=ref<Array<string|number>>([])
+watch(page, id=>{const group=menuGroups.find(group=>group.ids.includes(id));expandedGroups.value=group&&group.ids.length>1?[group.id]:[]},{immediate:true})
+const visibleTabs=computed(()=>tabs.value.filter(item=>canOpenPage(item.id,access.value)))
+const currentComponent=computed(()=>current.value.id==='overview'&&access.value?.level==='college'?CollegeOverview:current.value.component)
 const positions = new Map<PageId, number>()
 function activate(id: PageId, replace = false) {
+  if(!canOpenPage(id,access.value))id='overview'
   positions.set(current.value.id, window.scrollY)
   open(id)
   page.value = id
@@ -103,6 +117,7 @@ function syncHash() {
 function enter() {
   entryVersion++
   entered.value = true
+  opened.value=opened.value.filter(id=>canOpenPage(id,access.value))
   activate(destination, true)
 }
 function closeTabs(ids: PageId[]) {
@@ -145,6 +160,7 @@ async function fullscreen() {
 onMounted(async () => {
   const version = entryVersion, restored = await restoreSession()
   if (entryVersion === version) entered.value = restored
+  opened.value=opened.value.filter(id=>canOpenPage(id,access.value))
   syncHash()
   window.addEventListener('hashchange', syncHash)
   window.addEventListener('beforeunload', beforeUnload)
@@ -175,10 +191,16 @@ onUnmounted(() => {
         :collapsed="preferences.collapsed"
         :value="current.id"
         @change="navigate"
-        ><t-menu-item v-for="item in pages" :key="item.id" :value="item.id"
-          ><template #icon><component :is="item.icon" /></template
-          >{{ item.title }}</t-menu-item
-        ></t-menu
+        :expanded="expandedGroups"
+        expand-mutex
+        @expand="expandedGroups=$event"
+        >
+        <t-menu-item value="overview"><template #icon><component :is="pages.find(item=>item.id==='overview')!.icon" /></template>工作概览</t-menu-item>
+        <template v-for="group in visibleMenuGroups" :key="group.id">
+          <t-menu-item v-if="group.items.length===1" :value="group.items[0]!.id"><template #icon><component :is="group.items[0]!.icon" /></template>{{group.items[0]!.title}}</t-menu-item>
+          <TSubmenu v-else :value="group.id" :title="group.title"><template #icon><component :is="group.items[0]!.icon" /></template><t-menu-item v-for="item in group.items" :key="item.id" :value="item.id">{{item.title}}</t-menu-item></TSubmenu>
+        </template>
+        </t-menu
       >
       <div class="sidebar-note">
         <span class="status-dot"></span>学生体质健康测试系统
@@ -235,14 +257,14 @@ onUnmounted(() => {
               @click="settings = true"
               ><SettingIcon /></t-button
           ></t-tooltip>
-          <span class="staff-name">体测管理员</span
+          <span class="staff-name">{{access?.level==='college'?access.college+' · 学院管理员':'学校管理员'}}</span
           ><t-button variant="text" theme="default" @click="logout"
             ><template #icon><LogoutIcon /></template>退出登录</t-button
           >
         </div>
       </header>
       <WorkspaceTabs
-        :tabs="tabs"
+        :tabs="visibleTabs"
         :active="current.id"
         :dirty-ids="dirtyIds"
         @select="navigate"
@@ -252,10 +274,10 @@ onUnmounted(() => {
         @close-all="closeTabs([...opened])"
       />
       <main>
-        <KeepAlive :include="cacheNames"
+        <KeepAlive :include="[...cacheNames,'CollegeOverviewPage']"
           ><component
             v-if="refreshing !== current.id"
-            :is="current.component"
+            :is="currentComponent"
             :key="current.id"
             @navigate="navigate"
         /></KeepAlive>

@@ -7,7 +7,12 @@ import { hash } from './crypto'
 import { importStudents, previewImport, confirmImport, publish, getBatch } from './imports'
 import { reviseReport, getReportRevisions } from './revisions'
 import { cleanupExpired } from './maintenance'
+import { createCollege } from './college'
+import {createColleges} from './colleges'
+import {statistics} from './statistics'
 export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
+  const colleges=createColleges(pool)
+  const collegeDispatch=createCollege(pool)
   async function sessions(c:SqlClient,id?:string) {
     return (await c.query(sessionSelect+(id?' WHERE s.id=$1':' ORDER BY s.start_at DESC'),id?[id]:[])).rows.map(adminSession)
   }
@@ -28,9 +33,13 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
   }
   return {
     async dispatch(actor:Actor,action:string,args:unknown[]):Promise<unknown>{
+      if(actor.access?.level==='college'&&['getCollegeOverview','getStudentPage','getCollegeReportPage','exportCollegeReportPage'].includes(action))return collegeDispatch(actor,action,args)
       if(['getSessions','getSession','getBookings','getBookingPage','findCredential','changeBooking'].includes(action))checkinStaff(actor)
       else administrator(actor)
       switch(action){
+        case 'getStatistics':return statistics(pool,args[0])
+        case 'getColleges':return colleges.list(actor)
+        case 'saveCollege':return colleges.save(actor,args[0])
         case 'getOverview':return read(pool,async c=>{
           const day=(await c.query("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text AS day")).rows[0].day
           const counts=(await c.query("SELECT coalesce(sum(a.occupied_count),0) AS booked,coalesce(sum(a.checked_in_count),0) AS signed,(SELECT count(*) FROM fitness.bookings b JOIN fitness.sessions x ON x.id=b.session_id WHERE b.status='reserved' AND (x.start_at AT TIME ZONE 'Asia/Shanghai')::date=$1::date) AS pending FROM fitness.sessions s JOIN fitness.session_attendance a ON a.session_id=s.id WHERE (s.start_at AT TIME ZONE 'Asia/Shanghai')::date=$1::date",[day])).rows[0]
@@ -94,6 +103,10 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
         })
         case 'saveSession':return transaction(pool,async c=>{
           const input=object(args[0])
+          const rawColleges=input.collegeIds??[],rawYears=input.collegeYears??[]
+          if(!Array.isArray(rawColleges)||rawColleges.length>200||!Array.isArray(rawYears)||rawYears.length>4)bad('学院或年级范围无效')
+          const collegeIds=[...new Set(rawColleges.map(uuid))].sort(),collegeYears=[...new Set(rawYears.map(v=>integer(v,1,4)))].sort()
+          if(collegeIds.length&&(await c.query('SELECT id FROM fitness.colleges WHERE id=ANY($1::uuid[])',[collegeIds])).rows.length!==collegeIds.length)bad('所选学院不存在，请刷新')
           if(typeof input.title!=='string'||!input.title.trim()||input.title.trim().length>50||
             typeof input.location!=='string'||!input.location.trim()||input.location.trim().length>80)
             bad('请填写场次名称和测试地点，名称限50字、地点限80字')
@@ -102,6 +115,8 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(from)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(to)||from>=to)bad('场次时间无效')
           const start=timestamp(day+'T'+from),end=timestamp(day+'T'+to),deadline=timestamp(input.bookingDeadline)
           const cancelUntil=input.cancelUntil===undefined?deadline:timestamp(input.cancelUntil)
+          const bookingOpenAt=input.bookingOpenAt?timestamp(input.bookingOpenAt):null
+          if(bookingOpenAt!==null&&bookingOpenAt>=deadline)bad('预约开放时间须早于预约截止时间')
           if(cancelUntil>start)bad('取消截止时间不能晚于开始时间')
           if(deadline>start)bad('预约截止时间不能晚于开始时间')
           const capacity=integer(input.capacity,1,1000),state=String(input.state)
@@ -114,6 +129,8 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
             if(Number(original.version)!==integer(args[2]))throw new BusinessError('VERSION_CONFLICT','场次已更新')
             const count=(await c.query("SELECT count(*) AS total,count(*) FILTER(WHERE status<>'cancelled') AS occupied FROM fitness.bookings WHERE session_id=$1",[id])).rows[0]
             if(Number(count.total)&&(Date.parse(String(original.start_at))!==start||Date.parse(String(original.end_at))!==end||original.location!==location))throw new BusinessError('CONFLICT','已有预约，不能修改日期、时段或地点')
+            const savedColleges=(await c.query('SELECT college_id FROM fitness.session_colleges WHERE session_id=$1 ORDER BY college_id',[id])).rows.map(r=>r.college_id)
+            if(Number(count.occupied)&&(JSON.stringify(savedColleges)!==JSON.stringify(collegeIds)||JSON.stringify([...(original.college_years as number[])].sort())!==JSON.stringify(collegeYears)))throw new BusinessError('CONFLICT','已有学生预约，不能修改学院或年级范围，请新建场次')
             if(capacity<Number(count.occupied))throw new BusinessError('CONFLICT','容量不能低于占用人数')
             roundId=String(original.round_id)
             if(input.roundId&&input.roundId!==roundId)bad('不能更换场次轮次')
@@ -129,6 +146,9 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
             await c.query('INSERT INTO fitness.sessions(id,round_id,title,location,start_at,end_at,booking_deadline,cancel_until,capacity,state) VALUES($1,$2,$3,$4,$5,$6,$7,$10,$8,$9)',
               [id,roundId,title,location,new Date(start),new Date(end),new Date(deadline),capacity,state,new Date(cancelUntil)])
           }
+          await c.query('UPDATE fitness.sessions SET college_years=$2,booking_open_at=$3 WHERE id=$1',[id,collegeYears,bookingOpenAt===null?null:new Date(bookingOpenAt)])
+          await c.query('DELETE FROM fitness.session_colleges WHERE session_id=$1',[id])
+          for(const collegeId of collegeIds)await c.query('INSERT INTO fitness.session_colleges(session_id,college_id) VALUES($1,$2)',[id,collegeId])
           return (await sessions(c,id))[0]
         })
         case 'setSessionState':return transaction(pool,async c=>{

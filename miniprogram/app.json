@@ -3,6 +3,7 @@
     "pages/login/login",
     "pages/account-login/account-login",
     "pages/index/index",
+    "pages/messages/messages",
     "pages/sessions/sessions",
     "pages/booking-confirm/booking-confirm",
     "pages/bookings/bookings",

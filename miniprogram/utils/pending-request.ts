@@ -1,8 +1,10 @@
 import { requestId } from './booking-view'
+import { getPlatformSession } from '../services/cloud-client'
+import { getLocalBackendUrl } from '../config/backend'
 // 按平台账号和操作隔离；仅保存请求号，不保存凭证或业务响应。
 function operationKey(parts: string[]): string {
-  const session = wx.getStorageSync?.('fitness-cloudbase-session-v1') as { uid?: string } | undefined
-  return 'fitness-pending:' + JSON.stringify([session?.uid || '', ...parts])
+  const session = getPlatformSession()
+  return 'fitness-pending:' + JSON.stringify([...(getLocalBackendUrl()?['local']:[]),session?.uid || '', ...parts])
 }
 export function pendingRequestId(parts: string[]): string {
   const key = operationKey(parts)

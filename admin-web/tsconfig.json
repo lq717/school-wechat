@@ -4,7 +4,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"], "strict": true,
     "skipLibCheck": true, "noEmit": true, "esModuleInterop": true,
     "allowImportingTsExtensions": true, "resolveJsonModule": true,
-    "noUnusedLocals": true, "noUnusedParameters": true, "types": ["vite/client"]
+    "noUnusedLocals": true, "noUnusedParameters": true, "types": ["vite/client", "node"],
+    "paths": { "vite": ["./node_modules/vite/dist/node/index.d.ts"] }
   },
   "include": ["src/**/*.ts", "src/**/*.vue", "vite.config.ts"]
 }

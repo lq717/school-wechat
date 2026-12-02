@@ -1,0 +1,24 @@
+{
+  "marker": "LSNU-PAGES-20261128",
+  "checks": [
+    "student_login_page_real_credentials",
+    "session_selection_confirmation_and_reserved_detail",
+    "staff_manual_credential_lookup_page",
+    "staff_confirmation_page_checkin",
+    "student_detail_observes_page_checkin",
+    "student_results_page_real_report",
+    "trusted_wechat_binding_count_one"
+  ],
+  "startAt": 1795868580000,
+  "administratorSessionSource": "real_CloudBase_password_login_via_existing_HTTP_gateway",
+  "cameraScanTested": false,
+  "physicalDeviceTested": false,
+  "preview": {
+    "created": true,
+    "totalBytes": 1174212,
+    "mainBytes": 1133286,
+    "adminBytes": 40926,
+    "published": false
+  },
+  "passed": true
+}

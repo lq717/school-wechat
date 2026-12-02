@@ -2,6 +2,9 @@ import type { BookingStatus, FitnessReport, Student } from '../models/fitness'
 
 export type SessionState = 'open' | 'paused' | 'closed'
 export interface SessionInput {
+  collegeIds?: string[]
+  collegeYears?: number[]
+  bookingOpenAt?: string | null
   roundId?: string
   title: string
   date: string

@@ -3,14 +3,17 @@ import {BusinessError} from '../core/errors'
 import {read,transaction,type SqlPool,type SqlClient} from './sql'
 import {uuid} from './validation'
 import type {Actor} from './models'
-const reads:Record<string,string[]>={auth:['getStudent','getSession','getAdminContact'],appointment:['getExemptRounds','getMyExemptions','getSlotBrowser','getBookingPage','getSlots','getSlot','getBookings','getBooking'],fitness:['getReportPage','getReports','getReport'],checkin:['getSessions','getBookingPage','findCredential'],admin:['getExemptionPage','getExemptionDetail','getSessionOptionPage','getWorkbenchPage','getOverview','getSessions','getSession','getBookingPage','findCredential','getStudents','getStudentPage','getSessionPage','getResultBatch','getResultBatchPage','getResultBatches','getRounds','getReportRevisions']}
+import {loadAccess} from './access'
+const reads:Record<string,string[]>={auth:['getStudent','getSession','getAdminContact'],appointment:['getExemptRounds','getMyExemptions','getSlotBrowser','getBookingPage','getSlots','getSlot','getBookings','getBooking'],fitness:['getReportPage','getReports','getReport'],checkin:['getSessions','getBookingPage','findCredential'],admin:['getExemptionPage','getExemptionDetail','getCollegeOverview','getCollegeReportPage','getSessionOptionPage','getWorkbenchPage','getOverview','getSessions','getSession','getBookingPage','findCredential','getStudents','getStudentPage','getSessionPage','getResultBatch','getResultBatchPage','getResultBatches','getRounds','getReportRevisions']}
 export function createImpersonation(pool:SqlPool,scope:string){
  const guard=(actor:Actor)=>{if(!actor.roles.includes('super_administrator'))throw new BusinessError('FORBIDDEN','只有超级管理员可以代入账号')}
  async function target(c:SqlClient,id:string):Promise<Actor>{
   const r=(await c.query('SELECT a.id,b.student_id FROM fitness.accounts a LEFT JOIN fitness.student_bindings b ON b.account_id=a.id AND b.revoked_at IS NULL WHERE a.id=$1 AND a.provider_scope=$2 AND NOT a.disabled',[id,scope])).rows[0]
   if(!r)throw new BusinessError('FORBIDDEN','账号不存在或已停用')
   const roles=(await c.query('SELECT role FROM fitness.admin_roles WHERE account_id=$1',[id])).rows.map(x=>String(x.role))
-  return {accountId:id,studentId:r.student_id?String(r.student_id):undefined,roles}
+  const actor:Actor={accountId:id,studentId:r.student_id?String(r.student_id):undefined,roles}
+  actor.access=await loadAccess(c,actor)
+  return actor
  }
  return {
   async start(owner:Actor,value:unknown){guard(owner);const id=uuid(value);if(id===owner.accountId)throw new BusinessError('INVALID_ARGUMENT','无需代入自己的账号')

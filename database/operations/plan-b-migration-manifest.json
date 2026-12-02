@@ -1,0 +1,27 @@
+{
+  "environmentId": "sports-project-dev-d0c0vbf2ec085",
+  "database": "postgres-3wcf5w26",
+  "checksumFormat": "SHA-256 of UTF-8 SQL with CRLF normalized to LF",
+  "files": [
+    {
+      "name": "0001_initial.sql",
+      "sha256": "3e75d1cff2c076ca42100b103ae78adaedcf58094912a64358dbeb130ad970ac"
+    },
+    {
+      "name": "0002_real_backend.sql",
+      "sha256": "3988f624ecfce3ccb26eb431cd00965b57db0b1f5e15de61cc0083a52d2cb189"
+    },
+    {
+      "name": "0003_cloudbase_auth.sql",
+      "sha256": "17b81d46904944d062efb7b738cd2dc6f84f5b9c9ef5a1dfe8ce8f6dcbf6f3fd"
+    },
+    {
+      "name": "0004_backend_completion.sql",
+      "sha256": "970fc3543fb3c4257e2a5997a83e078078480fe9295283bfb93a8dc28295ebde"
+    },
+    {
+      "name": "0005_backend_permissions.sql",
+      "sha256": "85fb6611e3bc2c9d0bdfd5ff6c355155f7080a26f7f5e73357fdc0496ed521a3"
+    }
+  ]
+}
