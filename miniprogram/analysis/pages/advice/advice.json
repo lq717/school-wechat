@@ -1,0 +1,10 @@
+{
+  "navigationBarTitleText": "提升建议",
+  "usingComponents": {
+    "page-state": "/components/page-state/page-state",
+    "impersonation-banner": "/components/impersonation-banner/impersonation-banner",
+    "t-tabs": "tdesign-miniprogram/tabs/tabs",
+    "t-tab-panel": "tdesign-miniprogram/tab-panel/tab-panel",
+    "t-tag": "tdesign-miniprogram/tag/tag"
+  }
+}

@@ -25,6 +25,13 @@
         "pages/accounts/accounts",
         "pages/exempt-review/exempt-review"
       ]
+    },
+    {
+      "root": "analysis",
+      "pages": [
+        "pages/analysis/analysis",
+        "pages/advice/advice"
+      ]
     }
   ],
   "window": {

@@ -10,6 +10,8 @@ export const routes = {
   profile: '/pages/profile/profile',
   identity: '/pages/identity/identity',
   guide: '/pages/guide/guide',
+  analysis: '/analysis/pages/analysis/analysis',
+  advice: '/analysis/pages/advice/advice',
   exempt: '/pages/exempt-application/exempt-application',
 }
 const tabs: string[] = [routes.home, routes.sessions, routes.results, routes.profile]

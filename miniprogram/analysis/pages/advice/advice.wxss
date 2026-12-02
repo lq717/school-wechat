@@ -1,0 +1,80 @@
+.advice-page { padding: 24rpx 24rpx calc(48rpx + env(safe-area-inset-bottom)); background: #f4f6f8; }
+
+/* ===== ① 重点提升 ===== */
+.focus {
+  background: #fff; border-radius: 20rpx; padding: 26rpx 28rpx;
+  margin-bottom: 24rpx; border-left: 8rpx solid #168676;
+}
+.focus-label { display: block; font-size: 22rpx; color: #168676; font-weight: 600; margin-bottom: 14rpx; }
+.focus-tags { display: flex; flex-wrap: wrap; gap: 14rpx; }
+.focus-tag {
+  font-size: 26rpx; padding: 10rpx 24rpx; border-radius: 999rpx;
+  background: #eaf5f0; color: #168676; font-weight: 600;
+}
+
+/* ===== 通用卡片 ===== */
+.card { background: #fff; border-radius: 20rpx; padding: 32rpx; margin-bottom: 24rpx; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 6rpx; margin-bottom: 14rpx; }
+.card-title { font-size: 30rpx; font-weight: 600; color: #172b4d; }
+.card-sub { font-size: 22rpx; color: #8b9a9e; }
+
+/* ===== 短板 / 待提升行 ===== */
+.row-item { display: flex; justify-content: space-between; align-items: center; padding: 22rpx 6rpx; border-bottom: 1rpx solid #f2f5f6; }
+.row-item:last-child { border-bottom: 0; }
+.row-left { display: flex; flex-direction: column; gap: 8rpx; flex: 1; min-width: 0; }
+.row-name { font-size: 28rpx; color: #172b4d; }
+.row-hint { font-size: 21rpx; color: #9aa7ab; }
+.row-right { display: flex; align-items: center; gap: 16rpx; }
+.row-score { font-size: 34rpx; font-weight: 600; color: #172b4d; font-variant-numeric: tabular-nums; }
+
+.sev { font-size: 21rpx; padding: 4rpx 14rpx; border-radius: 8rpx; }
+.sev--bad { background: #fdeaea; color: #a32a2a; }
+.sev--warn { background: #fdf3e2; color: #a86a12; }
+.sev--muted { background: #eef1f4; color: #76868a; }
+
+/* 本周和上周的区别 */
+.week-note {
+  margin: 0 6rpx 18rpx; padding: 18rpx 20rpx; border-radius: 14rpx;
+  background: #f7f9fa; display: flex; align-items: flex-start; gap: 12rpx;
+}
+.week-badge {
+  flex-shrink: 0; font-size: 20rpx; padding: 4rpx 12rpx; border-radius: 8rpx;
+  background: #eaf5f0; color: #168676; margin-top: 2rpx;
+}
+.week-badge--flat { background: #eef1f4; color: #76868a; }
+.week-note-txt { font-size: 23rpx; line-height: 1.65; color: #576779; flex: 1; }
+
+/* ===== 训练日 ===== */
+.day { padding: 24rpx 6rpx; border-bottom: 1rpx solid #f2f5f6; }
+.day:last-child { border-bottom: 0; padding-bottom: 4rpx; }
+.day-head { display: flex; align-items: center; gap: 14rpx; margin-bottom: 18rpx; flex-wrap: wrap; }
+.day-no { font-size: 22rpx; color: #8b9a9e; }
+.day-item { font-size: 30rpx; font-weight: 600; color: #172b4d; }
+.day-min { font-size: 21rpx; color: #8b9a9e; margin-left: auto; }
+
+.action { display: flex; align-items: flex-start; gap: 14rpx; margin-bottom: 14rpx; }
+.action-dot {
+  width: 34rpx; height: 34rpx; flex-shrink: 0; border-radius: 50%;
+  font-size: 20rpx; display: flex; align-items: center; justify-content: center;
+  background: #eaf5f0; color: #168676; margin-top: 2rpx;
+}
+.action-text { font-size: 26rpx; line-height: 1.65; color: #172b4d; flex: 1; }
+
+/* 综合强化日的备注 */
+.day-note { margin-top: 14rpx; font-size: 22rpx; color: #a86a12; background: #fdf3e2; padding: 12rpx 16rpx; border-radius: 10rpx; }
+.day-tip {
+  margin-top: 16rpx; padding: 18rpx; border-radius: 14rpx; background: #f7f9fa;
+  display: flex; gap: 12rpx;
+}
+.tip-label { font-size: 21rpx; color: #168676; font-weight: 600; flex-shrink: 0; }
+.tip-txt { font-size: 24rpx; line-height: 1.7; color: #6b7e76; flex: 1; }
+
+/* ===== 说明与免责 ===== */
+.note {
+  background: #fff; border-radius: 20rpx; padding: 24rpx 26rpx;
+  font-size: 24rpx; line-height: 1.8; color: #576779; margin-bottom: 16rpx;
+}
+.disclaimer { font-size: 21rpx; color: #9aa7ab; line-height: 1.8; text-align: center; padding: 10rpx 24rpx; }
+
+/* 复用全局学生端品牌色；基础切换交互由 TDesign 提供。 */
+t-tabs { --td-tab-item-color: #576779; --td-tab-item-active-color: #168676; --td-tab-track-color: #168676; margin-bottom: 20rpx; }

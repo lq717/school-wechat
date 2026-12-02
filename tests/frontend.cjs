@@ -17,7 +17,8 @@ exports.run = async root => {
   assert(qr.length >= 21 && qr.every(row => row.length === qr.length));
   assert.notDeepEqual(qr, qrRows('TY20261201002'), '预约码变化必须更新二维码');
   const { routes, navigate } = require('../miniprogram/utils/navigation.ts');
-  for (const route of Object.values(routes)) assert(app.pages.includes(route.slice(1)), route);
+  const allPages = [...app.pages, ...(app.subPackages || []).flatMap(pkg => pkg.pages.map(page => pkg.root + '/' + page))];
+  for (const route of Object.values(routes)) assert(allPages.includes(route.slice(1)), route);
   for (const tab of app.tabBar.list) assert(app.pages.includes(tab.pagePath));
   const registered = [...app.pages, ...(app.subPackages || []).flatMap(pkg => pkg.pages.map(page => pkg.root + '/' + page))];
   const queue = registered.map(page => path.join(sourceRoot, page + '.json'));

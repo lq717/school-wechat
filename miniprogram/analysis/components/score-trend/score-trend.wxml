@@ -1,0 +1,4 @@
+<view class="trend-wrap">
+  <ec-canvas wx:if="{{!tooFew}}" id="trend" canvas-id="trend" ec="{{ec}}"></ec-canvas>
+  <view wx:else class="trend-empty">需要两次以上体测才有趋势</view>
+</view>

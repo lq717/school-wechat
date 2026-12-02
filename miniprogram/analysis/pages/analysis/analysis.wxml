@@ -1,0 +1,55 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="analysis-page">
+<page-state loading="{{loading}}" error="{{error}}" empty="{{noData}}" empty-text="暂无分析数据，请等待学校更新" bind:retry="refresh">
+<block wx:if="{{view}}">
+
+  <!-- 一行小标题，只做上下文。不重复成绩页的评分大卡 -->
+  <view class="head">
+    <view class="head-left">
+      <text class="head-total">{{view.totalScoreText}}</text>
+      <text class="head-unit">分</text>
+      <text class="head-grade head-grade--{{view.gradeClass}}">{{view.grade}}</text>
+    </view>
+    <text class="head-date">{{view.date}}</text>
+  </view>
+
+  <!-- ① 历年总分趋势 -->
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">历年总分趋势</text>
+      <text class="card-sub">虚线为及格线</text>
+    </view>
+    <score-trend history="{{view.history}}" />
+  </view>
+
+  <!-- ② 身体素质维度 -->
+  <view class="card">
+    <view class="card-head">
+      <text class="card-title">身体素质维度</text>
+      <text class="card-sub">与同性别同批次平均对比</text>
+    </view>
+    <dimension-radar dimensions="{{view.dimensions}}" />
+    <view class="legend">
+      <view class="lg-item"><view class="lg-dot lg-dot--mine"></view><text class="lg-txt">我的分数</text></view>
+      <view class="lg-item"><view class="lg-dot lg-dot--peer"></view><text class="lg-txt">同性别同批次平均</text></view>
+    </view>
+    <view class="card-note">维度分由单项得分平均而来，只表示强弱分布，不代表等级。</view>
+  </view>
+
+  <!-- ③ 项目变化趋势 -->
+  <view class="card" wx:if="{{view.hasTrendTabs}}">
+    <view class="card-head">
+      <text class="card-title">项目变化趋势</text>
+      <text class="card-sub">{{view.activeTrend}}</text>
+    </view>
+    <t-tabs value="{{view.activeTrend}}" space-evenly="{{false}}" bind:change="switchTrend">
+      <t-tab-panel wx:for="{{view.itemTrends}}" wx:key="name" value="{{item.name}}" label="{{item.name}}" />
+    </t-tabs>
+    <score-trend history="{{view.activeTrendPoints}}" />
+  </view>
+
+  <t-button theme="primary" block size="large" bind:tap="goAdvice">查看提升建议</t-button>
+
+</block>
+</page-state>
+</view>
