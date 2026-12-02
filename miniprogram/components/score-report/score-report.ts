@@ -159,7 +159,7 @@ Component({
       assessment: ReturnType<typeof evaluateReport> | null,
       medians?: Record<string, number>,
     ) {
-      if (!assessment) return { bodyMetrics: [] as BodyMetric[], keyItems: [] as KeyItem[] }
+      if (!assessment || assessment.recognitionText) return { bodyMetrics: [] as BodyMetric[], keyItems: [] as KeyItem[] }
       const rows = assessment.rows
 
       const bodyMetrics: BodyMetric[] = []
@@ -198,6 +198,7 @@ Component({
     /** 距离下一档还差多少分 + 本次已测/缺测统计 */
     buildGap(assessment: ReturnType<typeof evaluateReport> | null) {
       if (!assessment) return { gap: null, statsText: '' }
+      if (assessment.recognitionText) return { gap: null, statsText: '本次为免测认定成绩' }
       const rows = assessment.rows
       const measured = rows.filter((r) => r.weight > 0 && r.score !== null).length
       const missing = rows.filter((r) => r.weight > 0 && r.score === null && r.grade === '缺测').length

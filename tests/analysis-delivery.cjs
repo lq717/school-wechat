@@ -116,3 +116,17 @@ test('mini program TypeScript check',()=>{
   const diagnostics=[...parsed.errors,...ts.getPreEmitDiagnostics(program)]
   assert.equal(diagnostics.length,0,ts.formatDiagnosticsWithColorAndContext(diagnostics,{getCurrentDirectory:()=>root,getNewLine:()=> '\n',getCanonicalFileName:f=>f}))
 })
+
+test('all migrations and importer queries match the actual schema',async()=>{
+  const {PGlite}=require('../cloudfunctions/node_modules/@electric-sql/pglite')
+  const db=new PGlite()
+  try {
+    const dir=path.join(__dirname,'../database/migrations')
+    for(const file of fs.readdirSync(dir).filter(f=>/^\d+_.+\.sql$/.test(f)).sort())await db.exec(fs.readFileSync(path.join(dir,file),'utf8'))
+    const importer=fs.readFileSync(path.join(__dirname,'../analysis/tools/import_school.py'),'utf8')
+    const sql=importer.match(/SQL = """([\s\S]*?)"""/)[1].replaceAll('%(batch)s','$1')
+    const items=importer.match(/SQL_ITEMS = """([\s\S]*?)"""/)[1].replaceAll('%(ids)s','$1')
+    assert.equal((await db.query(sql,[null])).rows.length,0)
+    assert.equal((await db.query(items,[[]])).rows.length,0)
+  } finally {await db.close()}
+})
