@@ -11,7 +11,8 @@
     "pages/result-detail/result-detail",
     "pages/profile/profile",
     "pages/identity/identity",
-    "pages/guide/guide"
+    "pages/guide/guide",
+    "pages/exempt-application/exempt-application"
   ],
   "subPackages": [
     {
@@ -20,7 +21,8 @@
         "pages/workbench/workbench",
         "pages/bookings/bookings",
         "pages/checkin/checkin",
-        "pages/accounts/accounts"
+        "pages/accounts/accounts",
+        "pages/exempt-review/exempt-review"
       ]
     },
     {

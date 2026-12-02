@@ -135,7 +135,7 @@ export interface PlanDay {
 
 export interface MyAdvice {
   /** 无法评定时先补测，不视为全部达标。 */
-  status?: 'ready' | 'incomplete'
+  status?: 'ready' | 'incomplete' | 'exempt'
 
   /** 重点提升的项目（最多 3 个，真短板优先） */
   focus: string[]

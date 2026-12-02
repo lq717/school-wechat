@@ -126,6 +126,7 @@ SELECT
     r.name_snapshot     AS name,
     r.sex_snapshot      AS sex,
     r.college_year_snapshot AS college_year,
+    r.source,
     r.scoring_version,
     r.version AS report_version,
     r.standard_score,
@@ -252,6 +253,7 @@ def to_student(rep, its):
     return {
         "report_id": str(rep["report_id"]),
         "report_version": rep["report_version"],
+        "source": rep["source"],
         "batch_id": str(rep["batch_id"]),
         "学号": rep["student_no"],
         "姓名": rep["name"],

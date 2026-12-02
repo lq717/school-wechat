@@ -3,7 +3,7 @@ import {BusinessError} from '../core/errors'
 import {read,transaction,type SqlPool,type SqlClient} from './sql'
 import {uuid} from './validation'
 import type {Actor} from './models'
-const reads:Record<string,string[]>={auth:['getStudent','getSession','getAdminContact'],appointment:['getSlotBrowser','getBookingPage','getSlots','getSlot','getBookings','getBooking'],fitness:['getMyAnalysis','getMyAdvice','getReportPage','getReports','getReport'],checkin:['getSessions','getBookingPage','findCredential'],admin:['getSessionOptionPage','getWorkbenchPage','getOverview','getSessions','getSession','getBookingPage','findCredential','getStudents','getStudentPage','getSessionPage','getResultBatch','getResultBatchPage','getResultBatches','getRounds','getReportRevisions']}
+const reads:Record<string,string[]>={auth:['getStudent','getSession','getAdminContact'],appointment:['getExemptRounds','getMyExemptions','getSlotBrowser','getBookingPage','getSlots','getSlot','getBookings','getBooking'],fitness:['getMyAnalysis','getMyAdvice','getReportPage','getReports','getReport'],checkin:['getSessions','getBookingPage','findCredential'],admin:['getExemptionPage','getExemptionDetail','getSessionOptionPage','getWorkbenchPage','getOverview','getSessions','getSession','getBookingPage','findCredential','getStudents','getStudentPage','getSessionPage','getResultBatch','getResultBatchPage','getResultBatches','getRounds','getReportRevisions']}
 export function createImpersonation(pool:SqlPool,scope:string){
  const guard=(actor:Actor)=>{if(!actor.roles.includes('super_administrator'))throw new BusinessError('FORBIDDEN','只有超级管理员可以代入账号')}
  async function target(c:SqlClient,id:string):Promise<Actor>{

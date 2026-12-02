@@ -19,6 +19,7 @@ export async function reviseReport(c:SqlClient,actorId:string,input:unknown){
   await c.query('SELECT id FROM fitness.fitness_reports WHERE id=$1 FOR UPDATE',[id])
   const load=async()=>report(c,(await c.query(reportSelect+' WHERE f.id=$1',[id])).rows[0])
   const before=await load(),seen=new Set<string>()
+  if(before.source==='exempt')throw new BusinessError('CONFLICT','整次免测认定不能通过单项成绩修订变更')
   for(const raw of q.items){
     const item=object(raw),code=text(item.id,20),existing=before.items.find(x=>x.id===code),status=String(item.status)
     if(!existing||seen.has(code)||!['measured','missing','exempt','pending'].includes(status))bad('项目不存在、重复或状态无效')

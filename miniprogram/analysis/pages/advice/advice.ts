@@ -83,6 +83,7 @@ function presentAdvice(value: MyAdvice) {
     // 没有短板也没有待提升项 = 各项都达标
     allGood: value.status === 'ready' && shorts.length === 0 && weaks.length === 0,
     incomplete: value.status === 'incomplete',
+    exempt: value.status === 'exempt',
   }
 }
 

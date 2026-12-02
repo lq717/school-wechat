@@ -64,6 +64,7 @@ export interface ResultBatch {
   records: ResultRecord[]
 }
 export interface ImportMeta {
+  roundId: string
   name: string
   academicYear: string
   date: string

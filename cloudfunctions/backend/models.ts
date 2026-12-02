@@ -70,6 +70,7 @@ export async function report(client:SqlClient,row:Row,preloadedItems?:Row[]):Pro
   const start=Number(row.academic_year_start)
   return {id:String(row.id),academicYear:start+'—'+(start+1),batch:String(row.batch_name),date:String(row.test_date).slice(0,10),
     totalScore:row.total_score===null?null:Number(row.total_score),grade:row.grade?String(row.grade):'待评定',
+    source:row.source === 'exempt' ? 'exempt' : 'import',scoringVersion:String(row.scoring_version),
     updatedAt:new Date(millis(row.updated_at)).toISOString(),sex:row.sex_snapshot as FitnessReport['sex'],
     collegeYear:Number(row.college_year_snapshot) as FitnessReport['collegeYear'],items}
 }

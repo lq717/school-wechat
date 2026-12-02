@@ -52,6 +52,15 @@ class DeliveryTests(unittest.TestCase):
         self.assertIn("补齐", result["建议"]["note"])
         self.assertIsNone(result["分析"]["history"][0]["score"])
 
+    def test_exemption_is_not_measured_pass(self):
+        row = self.student("r1")
+        row["source"] = "exempt"
+        row["明细"] = {}
+        row["总分"] = 60
+        result = self.export([row])["records"]["r1"]
+        self.assertEqual(result["建议"]["status"], "exempt")
+        self.assertEqual(result["建议"]["weeks"], [])
+
     def test_item_status_survives_export(self):
         items = personal.build_items({"50米跑": {"score": None, "value": None, "status": "exempt"}})
         self.assertEqual(items[0]["statusText"], "免测")

@@ -9,6 +9,7 @@ import { createAdmin } from './admin'
 import {createImpersonation} from './impersonation'
 import { getPersonalAnalysis } from './analysis'
 import {createQueryPages} from './query-pages'
+import {createExemptions} from './exemptions'
 import {checkinStaff} from './models'
 import {createSlotBrowser} from './slot-browser'
 import { envelope, object, uuid, academicYear, bad } from './validation'
@@ -25,6 +26,7 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
   const impersonation=createImpersonation(pool,config.scope)
   const pages=createQueryPages(pool,crypto.open)
   const browseSlots=createSlotBrowser(pool,crypto.open)
+  const exemptions=createExemptions(pool)
   return {
     async dispatch(group:string,value:unknown,wechat?:WechatIdentity):Promise<ApiResult<unknown>>{
       try{
@@ -60,12 +62,14 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
               default:bad('未知身份操作')
             }
           }else if(group==='admin'||group==='checkin'){
+            if(group==='admin'&&['getExemptionPage','getExemptionDetail','reviewExemption'].includes(action))return {success:true,data:await exemptions.dispatch(actor,action,args)}
             if(group==='admin'&&action==='getSessionOptionPage'){checkinStaff(actor);return {success:true,data:await pages.sessionOptions(args[0])}}
             if(group==='admin'&&action==='getWorkbenchPage'){checkinStaff(actor);return {success:true,data:await pages.workbench(args[0])}}
             if(group==='checkin'&&!['findCredential','changeBooking','getSessions','getBookingPage'].includes(action))bad('未知签到操作')
             data=await admin.dispatch(actor,action,args)
           }else if(group==='appointment'){
             const person=studentId(actor)
+            if(['getExemptRounds','submitExemption','withdrawExemption','getMyExemptions'].includes(action))return {success:true,data:await exemptions.dispatch(actor,action,args)}
             if(action==='getSlotBrowser')return {success:true,data:await browseSlots(person,args[0])}
             if(action==='getBookingPage')return {success:true,data:await pages.bookings(person,args[0])}
             if(['getSlots','getSlot'].includes(action)){

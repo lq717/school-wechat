@@ -2,7 +2,8 @@
 <view class="advice-page">
 <page-state loading="{{loading}}" error="{{error}}" empty="{{noData}}" empty-text="暂无分析数据，请等待学校更新" bind:retry="refresh">
 <block wx:if="{{view}}">
-  <view class="notice" wx:if="{{view.incomplete}}">本次成绩尚不完整，请先补齐缺测项目。</view>
+  <view class="notice" wx:if="{{view.exempt}}">本次为免测认定，不提供训练方案；如有伤病请遵医嘱。</view>
+  <view class="notice" wx:elif="{{view.incomplete}}">本次成绩尚不完整，请先补齐缺测项目。</view>
   <view class="notice" wx:elif="{{view.allGood}}">各项都达标，保持现在的训练就好。</view>
 
   <!-- ① 重点提升 -->

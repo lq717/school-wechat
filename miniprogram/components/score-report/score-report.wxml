@@ -31,6 +31,7 @@
       {{assessment.pendingSummary}} · 总分暂不评定
     </view>
 
+    <view class="hero-recognition" wx:if="{{assessment.recognitionText}}">{{assessment.recognitionText}}</view>
     <view class="hero-parts">
       <text>标准分 {{assessment.standardScore === null ? '—' : assessment.standardScore}} / 100</text>
       <text>附加分 +{{assessment.bonusScore}} / 20</text>

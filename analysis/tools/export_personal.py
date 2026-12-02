@@ -315,7 +315,10 @@ def main():
         }
 
         plan = plan_map.get(record_key(s))
-        if gradeable:
+        if s.get("source") == "exempt":
+            advice = {"status": "exempt", "focus": [], "shorts": [], "weaks": [], "weeks": [],
+                      "note": "本次为免测认定成绩，不生成训练方案；如有伤病请遵医嘱。", "disclaimer": ""}
+        elif gradeable:
             if plan is None:
                 missing_plan += 1
             advice = build_advice(plan, action_lib)
