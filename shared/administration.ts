@@ -48,7 +48,8 @@ export interface CollegeOverview {
   failed: number | null
 }
 export interface ManagementReadService {
-  getStudentPage(query:PageQuery & {college?:string}):Promise<PageResult<AdminStudent> & {colleges:string[]}>
+  getStudentClassPage(query:PageQuery & {college?:string}):Promise<PageResult<{college:string;className:string;students:number}>>
+  getStudentPage(query:PageQuery & {college?:string;className?:string}):Promise<PageResult<AdminStudent> & {colleges:string[]}>
   getSessionPage(query:PageQuery & {state?:string;date?:string}):Promise<PageResult<AdminSession>>
   getResultBatchPage(query:PageQuery & {published?:boolean}):Promise<PageResult<ResultBatch & {recordCount:number}>>
   getResultBatch(id:string):Promise<ResultBatch>

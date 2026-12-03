@@ -25,7 +25,7 @@ const roundLabel = (round: ExemptRoundOption): string => {
     : round.existingStatus === 'pending' ? '（审核中）'
       : round.existingStatus === 'approved' ? '（已通过）'
         : round.existingStatus === 'withdrawn' ? '（已撤回，可重新申请）' : ''
-  return round.roundName + ' · ' + round.academicYear + ' · 第 ' + round.sequence + ' 次' + suffix
+  return (round.windowOpen===false?'【未开放】':'')+round.roundName + ' · ' + round.academicYear + ' · 第 ' + round.sequence + ' 次' + suffix
 }
 
 interface LocalFile {
@@ -88,8 +88,23 @@ const mimeOf = (ext: string): string => {
   return 'image/jpeg'
 }
 
+function presentApplications(items: ExemptApplication[]) {
+ return items.map(item => {
+  const date = new Date(item.submittedAt)
+  const pad = (v: number) => String(v).padStart(2, '0')
+  const submittedText = Number.isNaN(date.getTime()) ? '—' : `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  return {...item, submittedText}
+ })
+}
+const withdrawnOwners = new WeakSet<object>()
+const statusTimers=new WeakMap<object,ReturnType<typeof setInterval>>()
 Component({
   data: {
+    withdrawDialog: false,
+    withdrawId: '',
+    withdrawVersion: 0,
+    withdrawTitle: '',
+    withdrawing: false,
     readOnly: false,
     readNotice: '',
     loading: true,
@@ -106,12 +121,24 @@ Component({
     reasonCode: 'injury' as ExemptReasonCode,
     reasonText: '',
     files: [] as LocalFile[],
-    applications: [] as ExemptApplication[],
+    applications: [] as ReturnType<typeof presentApplications>,
     maxFiles,
     routes,
   },
   methods: {
-    onLoad() { void this.refresh() },
+    onLoad() {},
+    onShow() {
+      withdrawnOwners.delete(this)
+      void this.refresh()
+      const previous=statusTimers.get(this);if(previous)clearInterval(previous)
+      const timer=setInterval(async()=>{
+        if(this.data.loading||this.data.uploading||this.data.submitting||this.data.withdrawing||this.data.withdrawDialog||this.isReadOnly())return
+        try{const applications=await exemptService.getMyExemptions();if(statusTimers.get(this)===timer&&!this.data.submitting&&!this.data.uploading)this.setData({applications:presentApplications(applications)})}catch{}
+      },20000)
+      statusTimers.set(this,timer)
+    },
+    onHide() { if (!this.data.withdrawing) this.closeWithdraw(); const timer=statusTimers.get(this);if(timer)clearInterval(timer);statusTimers.delete(this) },
+    onUnload() { withdrawnOwners.add(this); const timer=statusTimers.get(this);if(timer)clearInterval(timer);statusTimers.delete(this) },
     async refresh() {
       const readOnly = !!getImpersonation()
       this.setData({ loading: true, error: '', readOnly, readNotice: '' })
@@ -130,9 +157,9 @@ Component({
           readForView(exemptService.getExemptRounds(), []),
           readForView(exemptService.getMyExemptions(), []),
         ])
-        const available = rounds.find(round => !round.existingStatus && !round.hasReport)
+        const available = rounds.find(round => round.windowOpen!==false && !round.existingStatus && !round.hasReport)
         this.setData({
-          loading: false, student, rounds, applications,
+          loading: false, student, rounds, applications: presentApplications(applications),
           roundOptions: rounds.map(round => ({ label: roundLabel(round), value: round.roundId })),
           roundId: available ? available.roundId : '',
         })
@@ -146,6 +173,7 @@ Component({
       if (typeof value !== 'string' || !value) return
       const round = this.data.rounds.find(item => item.roundId === value)
       if (!round) return
+      if(round.windowOpen===false){wx.showToast({title:'不在申请开放时间内',icon:'none'});this.setData({roundId:''});return}
       if (round.hasReport || round.existingStatus) {
         wx.showToast({ title: round.hasReport ? '该轮次已有成绩' : '该轮次已申请', icon: 'none' })
         this.setData({ roundId: '' })
@@ -292,17 +320,37 @@ Component({
         this.setData({ submitting: false })
       }
     },
-    async withdraw(event: WechatMiniprogram.TouchEvent) {
-      if (this.isReadOnly()) return
+    withdraw(event: WechatMiniprogram.TouchEvent) {
+      if (this.isReadOnly() || this.data.loading || this.data.withdrawing || this.data.submitting || this.data.uploading || this.data.withdrawDialog) return
       const id = event.currentTarget.dataset.id
-      const version = Number(event.currentTarget.dataset.version)
-      if (typeof id !== 'string' || !Number.isInteger(version)) return
+      const application = this.data.applications.find(item => item.id === id)
+      if (!application || application.status !== 'pending') return
+      this.setData({withdrawDialog: true, withdrawId: application.id, withdrawVersion: application.version,
+        withdrawTitle: application.roundName + ' · ' + application.academicYear})
+    },
+    closeWithdraw() {
+      if (this.data.withdrawing) return
+      this.setData({withdrawDialog: false, withdrawId: '', withdrawVersion: 0, withdrawTitle: ''})
+    },
+    async confirmWithdraw() {
+      if (!this.data.withdrawDialog || this.isReadOnly() || this.data.withdrawing || withdrawnOwners.has(this)) return
+      const application = this.data.applications.find(item => item.id === this.data.withdrawId)
+      if (!application || application.status !== 'pending' || application.version !== this.data.withdrawVersion) {
+        this.closeWithdraw()
+        wx.showToast({title: '申请状态已更新，请刷新后查看', icon: 'none'})
+        return
+      }
+      this.setData({withdrawing: true})
       try {
-        await exemptService.withdrawExemption({ id, version })
-        wx.showToast({ title: '已撤回', icon: 'success' })
+        await exemptService.withdrawExemption({id: application.id, version: application.version})
+        if (withdrawnOwners.has(this)) return
+        this.setData({withdrawDialog: false, withdrawId: '', withdrawVersion: 0})
+        wx.showToast({title: '已撤回申请', icon: 'success'})
         await this.refresh()
       } catch (error) {
-        wx.showToast({ title: error instanceof Error ? error.message : '撤回失败', icon: 'none' })
+        if (!withdrawnOwners.has(this)) wx.showToast({title: error instanceof Error ? error.message : '撤回失败，请重试', icon: 'none'})
+      } finally {
+        if (!withdrawnOwners.has(this)) this.setData({withdrawing: false})
       }
     },
     goBack() { wx.navigateBack() },

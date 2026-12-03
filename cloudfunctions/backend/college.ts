@@ -13,7 +13,7 @@ export function createCollege(pool: SqlPool) {
       [randomUUID(), actor.accountId, action])
   }
   return async function dispatch(actor: Actor, action: string, args: unknown[]) {
-    const permission = action === 'getStudentPage' ? 'students.view' : action === 'exportCollegeReportPage' ? 'reports.export' : action === 'getCollegeReportPage' ? 'reports.view' : undefined
+    const permission = action === 'getStudentPage' ? 'students.view' : action === 'exportCollegeReportPage' ? 'reports.export' : ['getCollegeReportPage','getCollegeClassPage'].includes(action) ? 'reports.view' : undefined
     const college = requireCollege(actor, permission)
     return read(pool, async c => {
       if (action === 'getCollegeOverview') {
@@ -26,19 +26,27 @@ export function createCollege(pool: SqlPool) {
       const q = object(args[0]), page = integer(q.page, 1, 100000), pageSize = integer(q.pageSize, 1, 100)
       const search = q.search === undefined || q.search === '' ? '' : text(q.search, 100)
       if (q.college !== undefined && q.college !== college) throw new BusinessError('FORBIDDEN', '只能访问本院学生数据')
+      const className = q.className === undefined || q.className === '' ? '' : text(q.className, 100)
+      if (action === 'getCollegeClassPage') {
+        const filter = " FROM fitness.students WHERE college=$1 AND ($2='' OR position(lower($2) in lower(class_name))>0)"
+        const total = Number((await c.query('SELECT count(DISTINCT class_name) AS n'+filter,[college,search])).rows[0].n)
+        const rows = (await c.query('SELECT class_name,count(*)::int AS students'+filter+' GROUP BY class_name ORDER BY class_name LIMIT $3 OFFSET $4',[college,search,pageSize,(page-1)*pageSize])).rows
+        await audit(c,actor,'college_classes_read')
+        return {items:rows.map(row=>({className:String(row.class_name),students:Number(row.students)})),total}
+      }
       if (action === 'getStudentPage') {
-        const filter = " FROM fitness.students WHERE college=$1 AND ($2='' OR position(lower($2) in lower(student_no||' '||name||' '||class_name))>0)"
-        const total = Number((await c.query('SELECT count(*) AS n' + filter, [college, search])).rows[0].n)
-        const rows = (await c.query('SELECT *' + filter + ' ORDER BY student_no,id LIMIT $3 OFFSET $4', [college, search, pageSize, (page-1)*pageSize])).rows
+        const filter = " FROM fitness.students WHERE college=$1 AND ($2='' OR position(lower($2) in lower(student_no||' '||name||' '||class_name))>0) AND ($3='' OR class_name=$3)"
+        const total = Number((await c.query('SELECT count(*) AS n' + filter, [college, search, className])).rows[0].n)
+        const rows = (await c.query('SELECT *' + filter + ' ORDER BY student_no,id LIMIT $4 OFFSET $5', [college, search, className, pageSize, (page-1)*pageSize])).rows
         await audit(c, actor, 'college_students_read')
         return { items: rows.map(student), total, colleges: [college] }
       }
       if (action === 'exportCollegeReportPage') requireCollege(actor, 'reports.view')
       const year = q.academicYear ? academicYear(q.academicYear) : null
-      const filter = " FROM fitness.fitness_reports f JOIN fitness.students s ON s.id=f.student_id JOIN fitness.result_batches b ON b.id=f.batch_id WHERE s.college=$1 AND b.published AND ($2='' OR position(lower($2) in lower(s.student_no||' '||s.name||' '||s.class_name))>0) AND ($3::int IS NULL OR b.academic_year_start=$3)"
-      const params = [college, search, year]
+      const filter = " FROM fitness.fitness_reports f JOIN fitness.students s ON s.id=f.student_id JOIN fitness.result_batches b ON b.id=f.batch_id WHERE s.college=$1 AND b.published AND ($2='' OR position(lower($2) in lower(s.student_no||' '||s.name||' '||s.class_name))>0) AND ($3::int IS NULL OR b.academic_year_start=$3) AND ($4='' OR s.class_name=$4)"
+      const params = [college, search, year, className]
       const total = Number((await c.query('SELECT count(*) AS n'+filter, params)).rows[0].n)
-      const rows = (await c.query('SELECT f.*,b.name AS batch_name,b.academic_year_start,b.test_date::text AS test_date'+filter+' ORDER BY b.test_date DESC,f.id LIMIT $4 OFFSET $5', [...params, pageSize, (page-1)*pageSize])).rows
+      const rows = (await c.query('SELECT f.*,b.name AS batch_name,b.academic_year_start,b.test_date::text AS test_date'+filter+' ORDER BY b.test_date DESC,f.id LIMIT $5 OFFSET $6', [...params, pageSize, (page-1)*pageSize])).rows
       const people = rows.length ? (await c.query('SELECT * FROM fitness.students WHERE college=$1 AND id=ANY($2::uuid[])', [college, rows.map(r=>r.student_id)])).rows : []
       const items = rows.length ? (await c.query('SELECT * FROM fitness.report_items WHERE report_id=ANY($1::uuid[]) ORDER BY report_id,item_code', [rows.map(r=>r.id)])).rows : []
       const records: CollegeReportRow[] = []

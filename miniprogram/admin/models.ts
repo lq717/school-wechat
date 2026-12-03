@@ -26,6 +26,7 @@ export interface AdminSession extends SessionInput {
   completed: number
 }
 export interface AdminStudent extends Student {
+  major?: string
   sex: 'male' | 'female'
   collegeYear: 1 | 2 | 3 | 4
 }

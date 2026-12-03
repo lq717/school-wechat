@@ -7,7 +7,7 @@ export const permissionLabels: Record<CollegePermission, string> = {
   'reports.export': '导出本院体测成绩',
 }
 export interface AccessContext {
-  level: 'school' | 'college' | 'staff' | 'student'
+  level: 'system' | 'school' | 'college' | 'staff' | 'student'
   college: string | null
   permissions: CollegePermission[]
 }

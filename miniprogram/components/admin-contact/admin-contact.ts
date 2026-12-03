@@ -1,3 +1,4 @@
+import {navigate,routes} from '../../utils/navigation'
 import type { AdminContact } from '../../models/support'
 import { supportService } from '../../services/support.service'
 import { loadResource, invalidateResource } from '../../utils/resource'
@@ -14,6 +15,8 @@ Component({
         contact, hasContact: [contact.phone, contact.wechat, contact.email, contact.office].some(value => !!value.trim()),
       }))
     },
+    submitProblem() { this.triggerEvent('close');navigate(routes.feedback) },
+    myFeedback() { this.triggerEvent('close');navigate(routes.feedback+'?tab=mine') },
     close() { this.triggerEvent('close') },
     callPhone() {
       const phoneNumber = this.data.contact?.phone.trim()

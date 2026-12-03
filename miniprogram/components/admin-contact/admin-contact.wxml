@@ -2,6 +2,7 @@
 <view class="contact-panel">
   <view class="contact-title">联系管理员</view>
   <view class="contact-subtitle">预约、成绩或学生身份问题，均可咨询</view>
+<view class="actions"><t-button theme="primary" block bind:tap="submitProblem">提交问题</t-button><t-button variant="outline" block bind:tap="myFeedback">我的反馈</t-button></view>
   <page-state loading="{{loading}}" error="{{error}}" bind:retry="loadContact">
     <block wx:if="{{contact}}">
       <view class="contact-name">{{contact.name}}</view>

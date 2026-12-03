@@ -143,14 +143,6 @@
       },
       {
         "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/collapse"
-      },
-      {
-        "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/collapse-panel"
-      },
-      {
-        "type": "folder",
         "value": "miniprogram_npm/tdesign-miniprogram/color-picker"
       },
       {
@@ -196,14 +188,6 @@
       {
         "type": "folder",
         "value": "miniprogram_npm/tdesign-miniprogram/form-item"
-      },
-      {
-        "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/grid"
-      },
-      {
-        "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/grid-item"
       },
       {
         "type": "folder",
@@ -260,14 +244,6 @@
       {
         "type": "folder",
         "value": "miniprogram_npm/tdesign-miniprogram/qrcode"
-      },
-      {
-        "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/radio"
-      },
-      {
-        "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/radio-group"
       },
       {
         "type": "folder",
@@ -335,19 +311,11 @@
       },
       {
         "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/switch"
-      },
-      {
-        "type": "folder",
         "value": "miniprogram_npm/tdesign-miniprogram/table"
       },
       {
         "type": "folder",
         "value": "miniprogram_npm/tdesign-miniprogram/text"
-      },
-      {
-        "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/textarea"
       },
       {
         "type": "folder",
@@ -360,10 +328,6 @@
       {
         "type": "folder",
         "value": "miniprogram_npm/tdesign-miniprogram/tree-select"
-      },
-      {
-        "type": "folder",
-        "value": "miniprogram_npm/tdesign-miniprogram/upload"
       },
       {
         "type": "folder",

@@ -34,7 +34,7 @@ export interface BookingEvent {
   id: string
   bookingId: string
   actorId: string
-  action: 'create' | 'cancel' | 'reschedule' | 'withdraw'
+  action: 'create' | 'cancel' | 'reschedule' | 'withdraw' | 'absent'
   fromSessionId: string | null
   toSessionId: string
   occurredAt: number

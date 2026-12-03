@@ -48,7 +48,15 @@ export function createAppointmentCore(store: BookingStore, issuer: Issuer) {
         let eventAction: 'create' | 'cancel' | 'reschedule' | 'withdraw'
         let now: number
         if (command.action === 'createBooking') {
-          await tx.lockSessions([command.input.slotId])
+          const active=await tx.findActive(actor.studentId,(await session(tx,command.input.slotId)).roundId)
+          await tx.lockSessions([...new Set([command.input.slotId,...(active?[active.sessionId]:[])])].sort())
+          if(active?.status==='reserved'){
+            const expiredSession=await session(tx,active.sessionId),at=await tx.now()
+            if(at>=expiredSession.endAt){
+              await tx.updateBooking({...active,status:'absent',version:active.version+1,updatedAt:at},active.version)
+              await tx.appendEvent({id:issuer.id(),bookingId:active.id,actorId:actor.accountId,action:'absent',fromSessionId:active.sessionId,toSessionId:active.sessionId,occurredAt:at})
+            }
+          }
           const target = await session(tx, command.input.slotId)
           await tx.assertEligible(actor.studentId,target.id)
           now = await tx.now()

@@ -1,0 +1,22 @@
+<view class="feedback-page">
+ <t-tabs value="{{tab}}" bind:change="changeTab"><t-tab-panel value="new" label="提交问题"/><t-tab-panel value="mine" label="我的反馈"/></t-tabs>
+ <view class="feedback-content">
+ <view wx:if="{{actionError}}" class="feedback-error">{{actionError}}</view>
+ <page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
+ <block wx:if="{{tab==='new'}}">
+  <view class="card"><view class="card-title">学生信息</view><view wx:if="{{student}}">{{student.name}} · {{student.studentNo}}<view class="muted">{{student.college}} · {{student.className}}</view></view><view wx:else class="muted">未关联学生名单，请先联系学校核实账号。</view></view>
+  <view class="card"><view class="card-title">问题类型</view><t-radio-group value="{{category}}" disabled="{{busy}}" bind:change="categoryChanged"><t-radio wx:for="{{categories}}" wx:key="value" value="{{item.value}}" label="{{item.label}}"/></t-radio-group>
+   <view class="section">问题描述</view><t-textarea value="{{description}}" disabled="{{busy}}" maxlength="2000" indicator placeholder="请详细说明遇到的问题、发生时间和具体情况，至少10个字" bind:change="descriptionChanged"/>
+   <view class="section">关联信息（选填）</view><t-textarea value="{{context}}" disabled="{{busy}}" maxlength="200" placeholder="例如预约日期、时段或成绩批次，请勿填写密码、身份证号码" bind:change="contextChanged"/>
+  </view>
+  <view class="quota-toolbar"><text class="muted">提交额度</text><view class="quota-refresh"><t-button size="small" variant="text" disabled="{{busy}}" bind:tap="refresh">刷新</t-button></view></view><view class="muted feedback-limit">每日最多提交3次，今日还可提交 {{remaining}} 次。两次提交至少间隔60秒；同一问题请勿重复提交。</view>
+  <view wx:if="{{retryAfter>0}}" class="muted">距上次提交不足60秒，请稍后刷新再试。</view>
+  <t-button theme="primary" block loading="{{busy}}" disabled="{{busy||!student||remaining<=0}}" bind:tap="submit">提交问题</t-button>
+ </block>
+ <block wx:else>
+  <view wx:if="{{detail}}" class="card"><t-button size="small" variant="text" bind:tap="closeDetail">返回反馈列表</t-button><view class="section">{{detail.categoryText}} · {{detail.statusText}}</view><view class="muted">{{detail.date}} · {{detail.studentName}} · {{detail.studentNo}}</view><text class="feedback-text">{{detail.description}}</text><text wx:if="{{detail.context}}" class="feedback-text muted">关联信息：{{detail.context}}</text><view class="section">处理回复</view><text class="feedback-text">{{detail.reply||'管理员尚未回复，请耐心等待。'}}</text></view>
+  <block wx:else><view class="list"><t-cell wx:for="{{items}}" wx:key="id" title="{{item.categoryText+' · '+item.statusText}}" description="{{item.date+' · '+item.preview}}" arrow data-id="{{item.id}}" bind:click="open"/></view><t-empty wx:if="{{!items.length}}" description="暂无反馈记录"/><view wx:if="{{total>20}}" class="row feedback-pager"><view><t-button size="small" disabled="{{page<=1||loading}}" bind:tap="prev">上一页</t-button></view><text>第 {{page}} 页</text><view><t-button size="small" disabled="{{page*20>=total||loading}}" bind:tap="next">下一页</t-button></view></view></block>
+ </block>
+ </page-state>
+ </view>
+</view>

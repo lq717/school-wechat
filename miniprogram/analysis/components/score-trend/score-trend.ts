@@ -14,14 +14,16 @@ import type { HistoryPoint } from '../../../models/analysis'
 Component({
   properties: {
     history: { type: Array, value: [] as HistoryPoint[] },
+    variant: {type:String,value:'line'},
+    maximum: {type:Number,value:120},
   },
   data: {
     ec: { lazyLoad: true },
     tooFew: true,
   },
   observers: {
-    history(list: HistoryPoint[]) {
-      const few = !list || list.length < 2
+    'history,variant'(list: HistoryPoint[]) {
+      const few = !list || list.length < (this.properties.variant==='bar'?1:2)
       if (this.data.tooFew !== few) this.setData({ tooFew: few })
       this.render()
     },
@@ -29,7 +31,7 @@ Component({
   lifetimes: {
     ready() {
       const list = (this.data.history || []) as HistoryPoint[]
-      this.setData({ tooFew: list.length < 2 })
+      this.setData({ tooFew: list.length < (this.properties.variant==='bar'?1:2) })
       this.render()
     },
     detached() {
@@ -49,7 +51,7 @@ Component({
 
     render() {
       const list = (this.data.history || []) as HistoryPoint[]
-      if (list.length < 2) { this.disposeChart(); return }
+      if (list.length < (this.properties.variant==='bar'?1:2)) { this.disposeChart(); return }
       wx.nextTick(() => {
         const inst = this.chartHandle()
         if (inst._chart) {
@@ -91,13 +93,17 @@ Component({
         if (yMax - yMin < 20) yMax = yMin + 20
       }
 
+      if(this.properties.variant==='bar'){yMin=0;yMax=this.properties.maximum}
+      yMax=Math.min(this.properties.maximum,yMax)
+      yMin=Math.max(0,Math.min(yMin,yMax-20))
       return {
+        tooltip:{renderMode:'richText',trigger:'axis'},
         animationDuration: 400,
         grid: { left: 34, right: 18, top: 26, bottom: 26 },
         xAxis: {
           type: 'category',
           data: dates,
-          boundaryGap: false,
+          boundaryGap: this.properties.variant==='bar',
           axisLine: { lineStyle: { color: '#e6eaee' } },
           axisTick: { show: false },
           axisLabel: { color: '#9aa7ab', fontSize: 10, margin: 8 },
@@ -112,10 +118,11 @@ Component({
         },
         series: [
           {
-            type: 'line',
+            type: this.properties.variant==='bar'?'bar':'line',
+            barMaxWidth:28,
             data: scores,
             smooth: 0.35,
-            connectNulls: true,
+            connectNulls: false,
             symbol: 'circle',
             symbolSize: 7,
             lineStyle: { color: '#168676', width: 2.5 },

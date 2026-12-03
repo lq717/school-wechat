@@ -1,10 +1,10 @@
-<block wx:if="{{assessment}}">
+<view class="score-layout" wx:if="{{assessment}}">
 
   <!-- ===== 综合评分卡 ===== -->
-  <view class="hero hero--{{gradeTone}}">
+  <view class="hero">
     <view class="hero-top">
       <text class="hero-year">{{report.academicYear}}</text>
-      <text class="hero-badge">{{assessment.context}}</text>
+      <slot name="context-action" />
     </view>
 
     <view class="hero-body">
@@ -15,6 +15,7 @@
         </view>
         <view class="hero-tags">
           <text class="hero-grade">{{assessment.grade}}</text>
+          <text class="hero-badge">{{assessment.context}}</text>
           <text class="hero-delta" wx:if="{{hasDelta}}">{{deltaText}}</text>
         </view>
       </view>
@@ -38,17 +39,6 @@
     </view>
   </view>
 
-  <view class="context"><text class="context-primary">{{assessment.context}}</text><slot name="context-action" /></view>
-
-  <!-- ===== 身体指标三格 ===== -->
-  <view class="metrics3" wx:if="{{bodyMetrics.length}}">
-    <view class="m3" wx:for="{{bodyMetrics}}" wx:key="label">
-      <text class="m3-lab">{{item.label}}</text>
-      <view class="m3-val"><text class="m3-num">{{item.value}}</text><text class="m3-unit">{{item.unit}}</text></view>
-      <text class="m3-peer" wx:if="{{item.peer}}">同龄 {{item.peer}}</text>
-    </view>
-  </view>
-
   <!-- ===== 距离下一档（只在成绩页的紧凑模式显示） ===== -->
   <view class="gap-card" wx:if="{{compact && gap}}">
     <view class="gap-head">
@@ -61,6 +51,15 @@
     <view class="gap-scale">
       <text class="gap-lab">{{gap.fromLabel}} {{gap.from}}</text>
       <text class="gap-lab">{{gap.toLabel}} {{gap.to}}</text>
+    </view>
+  </view>
+
+  <!-- ===== 身体指标三格 ===== -->
+  <view class="metrics3" wx:if="{{bodyMetrics.length}}">
+    <view class="m3" wx:for="{{bodyMetrics}}" wx:key="label">
+      <text class="m3-lab">{{item.label}}</text>
+      <view class="m3-val"><text class="m3-num">{{item.value}}</text><text class="m3-unit">{{item.unit}}</text></view>
+      <text class="m3-peer" wx:if="{{item.peer}}">同龄 {{item.peer}}</text>
     </view>
   </view>
 
@@ -96,4 +95,4 @@
   <scroll-view scroll-y class="standards-scroll"><view class="standard-line" wx:for="{{selected.standards}}" wx:key="index"><text>{{item.threshold}} {{selected.unit}}</text><text>{{item.score}} 分</text></view></scroll-view></view>
   </t-popup>
 
-</block>
+</view>

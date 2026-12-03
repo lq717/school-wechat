@@ -11,6 +11,7 @@
     "t-cell": "tdesign-miniprogram/cell/cell",
     "t-cell-group": "tdesign-miniprogram/cell-group/cell-group",
     "t-empty": "tdesign-miniprogram/empty/empty",
-    "page-state": "../../components/page-state/page-state"
+    "page-state": "../../components/page-state/page-state",
+    "t-dialog": "tdesign-miniprogram/dialog/dialog"
   }
 }

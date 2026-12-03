@@ -10,14 +10,18 @@ Component({
     onHide() { this.setData({pageVisible:false});invalidateResource(this);this.closeRecordPicker() },
     onUnload() { this.setData({pageVisible:false});invalidateResource(this) },
     goAnalysis() {
-      const id = this.data.selected ? this.data.selected.id : ''
-      if (!id) return
-      wx.navigateTo({ url: routes.analysis + '?reportId=' + encodeURIComponent(id) })
+      this.openReportPage(routes.analysis)
     },
     goAdvice() {
+      this.openReportPage(routes.advice)
+    },
+    openReportPage(route:string) {
       const id = this.data.selected ? this.data.selected.id : ''
-      if (!id) return
-      wx.navigateTo({ url: routes.advice + '?reportId=' + encodeURIComponent(id) })
+      if (!id) { wx.showToast({title:'请先选择体测记录',icon:'none'});return }
+      wx.navigateTo({ url: route + '?reportId=' + encodeURIComponent(id), fail: error=>{
+        console.error('成绩详情入口跳转失败',route,error.errMsg)
+        wx.showToast({title:/limit|stack|层级/i.test(error.errMsg)?'页面层级已满，请返回后重试':'页面暂时无法打开，请重新编译后重试',icon:'none'})
+      } })
     },
     openRecordPicker() { this.setData({recordPickerVisible:true}) },
     closeRecordPicker() { this.setData({recordPickerVisible:false}) },

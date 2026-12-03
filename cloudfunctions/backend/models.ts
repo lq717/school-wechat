@@ -5,6 +5,7 @@ import type { Booking, TestSlot, FitnessReport, TestItem } from '../../miniprogr
 import { shanghaiDay } from './validation'
 import { isSchool, type AccessContext } from '../../shared/access'
 export interface Actor { accountId: string; studentId?: string; roles: string[]; access?: AccessContext }
+export function systemAdministrator(actor:Actor){if(!actor.roles.includes('super_administrator'))throw new BusinessError('FORBIDDEN','需要系统管理员权限')}
 export function administrator(actor: Actor) {
   if (!isSchool(actor.roles)) throw new BusinessError('FORBIDDEN','需要学校管理员权限')
 }
@@ -18,7 +19,7 @@ export function studentId(actor: Actor) {
 }
 import { BusinessError } from '../core/errors'
 export function student(row: Row): AdminStudent {
-  return {id:String(row.id),studentNo:String(row.student_no),name:String(row.name),college:String(row.college),
+  return {major:String(row.major||''),id:String(row.id),studentNo:String(row.student_no),name:String(row.name),college:String(row.college),
     className:String(row.class_name),sex:row.sex as AdminStudent['sex'],collegeYear:Number(row.college_year) as AdminStudent['collegeYear']}
 }
 const clockTime = (value: unknown) => new Date(millis(value)+8*3600000).toISOString().slice(11,16)

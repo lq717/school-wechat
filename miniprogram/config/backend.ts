@@ -3,6 +3,8 @@ export const backendConfig = {
   cloudEnvId: 'sports-project-dev-d0c0vbf2ec085',
   useLocalInDevtools: true,
   localBaseUrl: 'http://127.0.0.1:5200',
+  // 显式本地分析页面测试服务，仅开发者工具生效。
+  localAnalysisPreviewUrl: 'http://127.0.0.1:5210',
 }
 
 // Local fixture authentication is available only in the desktop simulator.

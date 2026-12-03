@@ -3,6 +3,10 @@ const fs=require('node:fs'),path=require('node:path'),{spawnSync,spawn}=require(
 const root=path.resolve(__dirname,'..')
 process.chdir(root)
 async function main(){
+  let analysisHealth
+  try{analysisHealth=await(await fetch('http://127.0.0.1:5210/',{signal:AbortSignal.timeout(1000)})).json()}catch{}
+  if(!analysisHealth){const preview=spawn(process.execPath,['tests/fixtures/analysis-preview-server.cjs'],{cwd:root,stdio:'ignore',windowsHide:true});preview.unref()}
+  else if(!analysisHealth.analysisPreview)throw Object.assign(new Error(),{code:'PORT_IN_USE'})
   const privatePath=path.join(root,'project.private.config.json')
   const config=fs.existsSync(privatePath)?JSON.parse(fs.readFileSync(privatePath,'utf8')):{}
   config.setting={...config.setting,urlCheck:false}

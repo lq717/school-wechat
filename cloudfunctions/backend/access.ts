@@ -4,6 +4,7 @@ import type { Actor } from './models'
 import type { SqlClient } from './sql'
 
 export async function loadAccess(c: SqlClient, actor: Actor): Promise<AccessContext> {
+  if(actor.roles.includes('super_administrator'))return {level:'system',college:null,permissions:[]}
   if (isSchool(actor.roles)) return { level: 'school', college: null, permissions: [...collegePermissions] }
   if (actor.roles.includes('college_administrator')) {
     const row = (await c.query('SELECT college,permissions FROM fitness.college_access WHERE account_id=$1', [actor.accountId])).rows[0]

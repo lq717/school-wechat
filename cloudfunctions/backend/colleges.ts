@@ -15,6 +15,7 @@ export function createColleges(pool:SqlPool){
         if(Number(row.version)!==integer(value.version))throw new BusinessError('VERSION_CONFLICT','学院已更新，请刷新')
         await c.query('UPDATE fitness.colleges SET name=$2,version=version+1 WHERE id=$1',[id,name])
         await c.query('UPDATE fitness.students SET college=$2,version=version+1,updated_at=clock_timestamp() WHERE college=$1',[row.name,name])
+        await c.query('UPDATE fitness.notifications SET origin_college=$2 WHERE origin_college=$1',[row.name,name])
         const changed=(await c.query('UPDATE fitness.college_access SET college=$2 WHERE college=$1 RETURNING account_id',[row.name,name])).rows
         if(changed.length)await c.query('UPDATE fitness.accounts SET version=version+1 WHERE id=ANY($1::uuid[])',[changed.map(r=>r.account_id)])
       }else await c.query('INSERT INTO fitness.colleges(id,name) VALUES($1,$2)',[id,name])

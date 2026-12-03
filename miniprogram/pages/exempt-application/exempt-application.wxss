@@ -13,3 +13,14 @@ page { background: #f4f6f5; }
 .submit-area { margin: 8rpx 0 32rpx; }
 .readonly-tip { display: flex; align-items: flex-start; gap: 12rpx; background: #e7f2ed; color: #175348; padding: 20rpx 24rpx; border-radius: 14rpx; font-size: 26rpx; line-height: 1.6; margin-bottom: 20rpx; }
 .service-tip { background: #fff4df; color: #8a601d; padding: 20rpx 24rpx; border-radius: 14rpx; font-size: 26rpx; line-height: 1.7; margin-bottom: 20rpx; }
+
+.application-record { padding:24rpx 0; border-bottom:1rpx solid #edf1ee; }
+.card-title + .application-record { padding-top:0; }
+.application-record:last-of-type { border-bottom:0; padding-bottom:0; }
+.application-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16rpx; }
+.application-name { flex:1; min-width:0; font-size:28rpx; line-height:1.5; font-weight:500; color:#203b36; }
+.application-heading t-tag { flex-shrink:0; }
+.application-meta { font-size:23rpx; line-height:1.6; color:#71847b; margin-top:12rpx; }
+.application-review { font-size:25rpx; line-height:1.6; color:#526e61; padding:16rpx; background:#f4f7f5; border-radius:8rpx; margin-top:16rpx; }
+.application-actions { display:flex; align-items:center; justify-content:space-between; gap:16rpx; padding-top:20rpx; margin-top:20rpx; border-top:1rpx solid #edf1ee; }
+.application-hint { font-size:24rpx; color:#71847b; }

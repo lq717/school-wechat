@@ -25,6 +25,9 @@ const current=ref(1)
 const {data,loading,error,refresh}=useResource(()=>managementService.getSessionPage({page:current.value,pageSize:20,search:search.value,...(state.value==='all'?{}:{state:state.value}),...(date.value?{date:date.value}:{})}),{items:[] as AdminSession[],total:0})
 const {data:rounds,error:roundError,refresh:refreshRounds}=useResource(()=>managementService.getRounds(),[] as import('../services/management').Round[])
 const {data:colleges,error:collegeError,refresh:refreshColleges}=useResource(()=>managementService.getColleges(),[] as import('../../../shared/colleges').College[])
+const windowVisible=ref(false),windowForm=reactive({id:'',version:1,opens:'',closes:'',reviewUntil:''})
+function selectWindow(id:string){const r=rounds.value.find(r=>r.id===id);if(r)Object.assign(windowForm,{id:r.id,version:r.windowVersion,opens:r.opens?new Date(r.opens).toISOString():r.academicYear.slice(0,4)+'-09-01T00:00:00+08:00',closes:r.closes?new Date(r.closes).toISOString():String(Number(r.academicYear.slice(0,4))+1)+'-09-01T00:00:00+08:00',reviewUntil:r.reviewUntil?new Date(r.reviewUntil).toISOString():String(Number(r.academicYear.slice(0,4))+1)+'-09-01T00:00:00+08:00'})}
+async function saveWindow(){if(await run(()=>managementService.setExemptWindow({...windowForm}))){windowVisible.value=false;await refreshRounds()}}
 const roundVisible=ref(false),roundForm=reactive({name:'',academicYear:'',sequence:1})
 async function createRound(){if(await run(()=>managementService.createRound(roundForm))){roundVisible.value=false;await refreshRounds()}}
 const { busy, actionError, run } = useMutation()
@@ -130,7 +133,7 @@ function closeDrawer() {
 }
 onActivated(()=>{void refresh();void refreshRounds();void refreshColleges()})
 </script>
-<template>
+<template><t-button variant="outline" style="margin-bottom:16px" @click="windowVisible=true;refreshRounds()">免测申请与审核时限</t-button>
   <div class="page-heading sessions-heading">
     <div>
       <h1>场次配置</h1>
@@ -325,7 +328,7 @@ onActivated(()=>{void refresh();void refreshRounds();void refreshColleges()})
       change?.session.title
     }}。操作后保留已有预约，请及时告知现场工作人员。</t-dialog
   >
-<t-dialog :visible="roundVisible" header="新建测试轮次" :confirm-loading="busy" :close-on-overlay-click="false" @close="!busy && (roundVisible=false)" @confirm="createRound"><t-alert v-if="roundVisible && actionError" theme="error" :message="actionError"/><t-form label-align="top"><t-form-item label="轮次名称"><t-input v-model="roundForm.name" placeholder="填写轮次名称"/></t-form-item><t-form-item label="学年"><t-input v-model="roundForm.academicYear" placeholder="2026—2027"/></t-form-item><t-form-item label="本学年第几次"><t-radio-group v-model="roundForm.sequence" variant="default-filled"><t-radio-button :value="1">第 1 次</t-radio-button><t-radio-button :value="2">第 2 次</t-radio-button></t-radio-group><div class="round-hint">大一大二只看第 1 次；大三第 1、2 次都可申请；大四不安排体测。</div></t-form-item></t-form></t-dialog></template>
+<t-dialog :visible="windowVisible" header="免测时间窗口" placement="center" width="720px" :confirm-loading="busy" :close-on-overlay-click="false" @confirm="saveWindow" @close="!busy&&(windowVisible=false)"><ResourceError :error="actionError"/><t-form label-align="top"><t-form-item label="测试轮次"><t-select v-model="windowForm.id" @change="selectWindow"><t-option v-for="r in rounds" :key="r.id" :value="r.id" :label="r.name+' · '+r.academicYear"/></t-select></t-form-item><t-form-item label="申请开始（北京时间）"><t-date-picker v-model="windowForm.opens" enable-time-picker value-type="YYYY-MM-DDTHH:mm:ssZ"/></t-form-item><t-form-item label="申请截止（北京时间）"><t-date-picker v-model="windowForm.closes" enable-time-picker value-type="YYYY-MM-DDTHH:mm:ssZ"/></t-form-item><t-form-item label="审核截止（北京时间）"><t-date-picker v-model="windowForm.reviewUntil" enable-time-picker value-type="YYYY-MM-DDTHH:mm:ssZ"/></t-form-item></t-form><p class="muted">未单独配置的旧轮次按所属学年开放。截止时刻起停止申请或审核；延期后可继续处理待审申请。</p></t-dialog><t-dialog :visible="roundVisible" header="新建测试轮次" :confirm-loading="busy" :close-on-overlay-click="false" @close="!busy && (roundVisible=false)" @confirm="createRound"><t-alert v-if="roundVisible && actionError" theme="error" :message="actionError"/><t-form label-align="top"><t-form-item label="轮次名称"><t-input v-model="roundForm.name" placeholder="填写轮次名称"/></t-form-item><t-form-item label="学年"><t-input v-model="roundForm.academicYear" placeholder="2026—2027"/></t-form-item><t-form-item label="本学年第几次"><t-radio-group v-model="roundForm.sequence" variant="default-filled"><t-radio-button :value="1">第 1 次</t-radio-button><t-radio-button :value="2">第 2 次</t-radio-button></t-radio-group><div class="round-hint">大一大二只看第 1 次；大三第 1、2 次都可申请；大四不安排体测。</div></t-form-item></t-form></t-dialog></template>
 
 <style scoped>
 .sessions-heading {

@@ -3,6 +3,7 @@ import { FileIcon, SearchIcon } from 'tdesign-icons-vue-next'
 import { List as TList, ListItem as TListItem } from 'tdesign-vue-next'
 import AttachmentPreview from '../components/AttachmentPreview.vue'
 import ResourceError from '../components/ResourceError.vue'
+import {access} from '../services/auth'
 import RefreshButton from '../components/RefreshButton.vue'
 defineOptions({ name: 'ExemptionsPage' })
 import { computed, onActivated, ref } from 'vue'
@@ -190,7 +191,7 @@ void refresh()
     <div>
       <h1>免测审核</h1>
       <p class="subtitle">
-        审核整次体测免测申请，通过后该轮成绩按 60 分认定，等级为及格
+        {{access?.college}} · 审核本院免测申请，通过后该轮成绩按60分认定，等级为及格
       </p>
     </div>
     <div class="actions">

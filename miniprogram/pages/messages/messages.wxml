@@ -1,10 +1,10 @@
 <impersonation-banner id="impersonation-banner" />
 <view class="messages-page">
  <page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
-  <view wx:if="{{detail}}" class="card notice-detail"><view class="notice-title">{{detail.title}}</view><view class="muted">{{detail.category==='policy'?'政策变更':'体测安排'}} · {{detail.date}}</view><text class="notice-body" user-select>{{detail.body}}</text></view>
+  <view wx:if="{{detail}}" class="card notice-detail"><view class="notice-title">{{detail.title}}</view><view class="muted">{{detail.categoryLabel}} · {{detail.date}}</view><text class="notice-body" user-select>{{detail.body}}</text><view wx:if="{{detail.destination.page}}" class="actions"><t-button theme="primary" block bind:tap="openContext">查看相关业务</t-button></view><view wx:elif="{{detail.category==='feedback'}}" class="actions"><t-button theme="primary" block bind:tap="myFeedback">查看我的反馈</t-button></view></view>
   <block wx:else>
-   <view class="message-summary">学校通知 · {{unread}} 条未读</view>
-   <view class="list"><t-cell wx:for="{{items}}" wx:key="id" title="{{item.title}}" description="{{(item.category==='policy'?'政策变更':'体测安排')+' · '+item.date}}" aria-label="{{item.title+(item.readAt?'，已读':'，未读')}}" arrow data-id="{{item.id}}" bind:click="open"><view wx:if="{{!item.readAt}}" slot="note" class="message-unread"><t-badge dot aria-label="未读消息" /></view></t-cell></view>
+   <view class="message-summary">通知消息 · {{unread}} 条未读</view>
+   <view class="list"><t-cell wx:for="{{items}}" wx:key="id" title="{{item.title}}" description="{{(item.categoryLabel)+' · '+item.date}}" aria-label="{{item.title+(item.readAt?'，已读':'，未读')}}" arrow data-id="{{item.id}}" bind:click="open"><view wx:if="{{!item.readAt}}" slot="note" class="message-unread"><t-badge dot aria-label="未读消息" /></view></t-cell></view>
    <view wx:if="{{!items.length}}" class="empty-state">暂无通知</view>
    <view class="row message-pager" wx:if="{{total>pageSize}}">
     <view class="message-page-button"><t-button size="small" variant="outline" block disabled="{{page<=1||loading}}" bind:tap="prev">上一页</t-button></view>

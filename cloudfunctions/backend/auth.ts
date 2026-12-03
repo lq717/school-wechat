@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { BusinessError } from '../core/errors'
 import { transaction, read, type SqlPool, type SqlClient } from './sql'
 import { object, text, uuid, integer, bad } from './validation'
-import { administrator, student, type Actor } from './models'
+import { systemAdministrator, student, type Actor } from './models'
 import type { WechatIdentity } from './index'
 import type { AuthProvider, PlatformSession } from '../../shared/platform-auth'
 import type { AccountPage, SchoolAccount } from '../../shared/administration'
@@ -104,7 +104,7 @@ export function createAuth(pool:SqlPool,scope:string,provider:AuthProvider) {
     async logout(token:string){await provider.logout(token);return null},
     getStudent,
     async getAccounts(actor:Actor,input:unknown):Promise<AccountPage>{
-      administrator(actor)
+      systemAdministrator(actor)
       const q=object(input),page=integer(q.page,1,100000),pageSize=integer(q.pageSize,1,100)
       const search=q.search===undefined?'':typeof q.search==='string'&&q.search.length<=100?q.search.trim():bad()
       if(q.kind!==undefined&&!['managers','students'].includes(String(q.kind)))bad('账号分类无效')
@@ -131,7 +131,7 @@ export function createAuth(pool:SqlPool,scope:string,provider:AuthProvider) {
       })
     },
     async setAccountAccess(actor:Actor,input:unknown){
-      administrator(actor)
+      systemAdministrator(actor)
       const value=object(input),id=uuid(value.accountId),version=integer(value.version),grant=grantInput(value)
       if(id===actor.accountId)throw new BusinessError('CONFLICT','不能变更当前登录账号的权限')
       return transaction(pool,async c=>{
@@ -153,7 +153,7 @@ export function createAuth(pool:SqlPool,scope:string,provider:AuthProvider) {
       })
     },
     async setAccountDisabled(actor:Actor,accountId:unknown,disabled:unknown,version:unknown){
-      administrator(actor)
+      systemAdministrator(actor)
       const id=uuid(accountId),expected=integer(version)
       if(typeof disabled!=='boolean')bad()
       if(id===actor.accountId&&disabled)throw new BusinessError('CONFLICT','不能停用当前登录账号')
@@ -169,7 +169,7 @@ export function createAuth(pool:SqlPool,scope:string,provider:AuthProvider) {
       })
     },
     async resetPassword(actor:Actor,accountId:unknown,newPassword:unknown){
-      administrator(actor)
+      systemAdministrator(actor)
       const id=uuid(accountId),password=schoolPassword(newPassword)
       const uid=await read(pool,async c=>{await protectSuperAccount(c,actor,id);return cloudUid(c,id)})
       await provider.resetPassword(uid,password)
@@ -178,7 +178,7 @@ export function createAuth(pool:SqlPool,scope:string,provider:AuthProvider) {
       return null
     },
     async linkAccount(actor:Actor,input:unknown){
-      administrator(actor)
+      systemAdministrator(actor)
       const value=object(input),id=uuid(value.accountId),uid=text(value.uid,64),version=integer(value.version)
       const remote=await provider.getUser(uid)
       return transaction(pool,async c=>{
@@ -195,7 +195,7 @@ export function createAuth(pool:SqlPool,scope:string,provider:AuthProvider) {
       })
     },
     async provision(actor:Actor,input:unknown){
-      administrator(actor)
+      systemAdministrator(actor)
       const value=object(input),username=schoolUsername(value.username),password=schoolPassword(value.password)
       const person=value.studentId===undefined?null:uuid(value.studentId),grant=grantInput(value),role=grant.role
       if(!person&&!role)bad('账号须关联学生或分配管理角色')

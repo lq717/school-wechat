@@ -1,4 +1,4 @@
-// 首个管理员预录：只关联已核验的平台 UID，或调用官方平台账号管理 API。
+// 首个系统管理员预录：只关联已核验的平台 UID，或调用官方平台账号管理 API。
 // 不创建本地密码哈希或本地会话，不自动启用其他旧账号。
 const {randomUUID}=require('node:crypto')
 const {createPoolFromEnv}=require('../dist/.build/cloudfunctions/backend/config')
@@ -8,6 +8,8 @@ const {academicYear}=require('../dist/.build/cloudfunctions/backend/validation')
 ;(async()=>{
  const {SCHOOL_SCOPE,BOOTSTRAP_USERNAME,BOOTSTRAP_PASSWORD,BOOTSTRAP_CLOUDBASE_UID,INITIAL_ROUND_NAME,INITIAL_ACADEMIC_YEAR}=process.env
  if(!SCHOOL_SCOPE)throw new Error('missing scope')
+ const role=process.env.BOOTSTRAP_ROLE||'super_administrator'
+ if(!['super_administrator','administrator'].includes(role))throw new Error('invalid bootstrap role')
  const username=schoolUsername(BOOTSTRAP_USERNAME),provider=platformProviderFromEnv()
  if(!BOOTSTRAP_CLOUDBASE_UID)schoolPassword(BOOTSTRAP_PASSWORD)
  if(Boolean(INITIAL_ROUND_NAME)!==Boolean(INITIAL_ACADEMIC_YEAR))throw new Error('round configuration incomplete')
@@ -16,7 +18,7 @@ const {academicYear}=require('../dist/.build/cloudfunctions/backend/validation')
  try{
    await client.query('BEGIN')
    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('fitness:bootstrap',0))")
-   const active=await client.query("SELECT a.id FROM fitness.accounts a JOIN fitness.admin_roles r ON r.account_id=a.id WHERE a.provider_scope=$1 AND a.cloudbase_uid IS NOT NULL AND NOT a.disabled AND r.role='administrator'",[SCHOOL_SCOPE])
+   const active=await client.query("SELECT a.id FROM fitness.accounts a JOIN fitness.admin_roles r ON r.account_id=a.id WHERE a.provider_scope=$1 AND a.cloudbase_uid IS NOT NULL AND NOT a.disabled AND r.role=$2",[SCHOOL_SCOPE,role])
    if(active.rowCount)throw new Error('administrator already configured')
    let account=(await client.query('SELECT id FROM fitness.accounts WHERE provider_scope=$1 AND subject=$2 FOR UPDATE',[SCHOOL_SCOPE,username])).rows[0]
    if(!account){
@@ -24,7 +26,7 @@ const {academicYear}=require('../dist/.build/cloudfunctions/backend/validation')
      await client.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,disabled) VALUES($1,'cloudbase',$2,$3,true)",[account.id,SCHOOL_SCOPE,username])
    }
    await client.query('UPDATE fitness.accounts SET disabled=true WHERE id=$1',[account.id])
-   await client.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'administrator') ON CONFLICT DO NOTHING",[account.id])
+   await client.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,$2) ON CONFLICT DO NOTHING",[account.id,role])
    await client.query('COMMIT')
    // 不在数据库事务中等待外部服务。重试沿用本地记录的同一 UID。
    let remote
@@ -34,7 +36,7 @@ const {academicYear}=require('../dist/.build/cloudfunctions/backend/validation')
    }else remote=await provider.ensureUser({uid:account.id,username,password:BOOTSTRAP_PASSWORD})
    await client.query('BEGIN')
    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('fitness:bootstrap',0))")
-   const activated=await client.query("SELECT a.id FROM fitness.accounts a JOIN fitness.admin_roles r ON r.account_id=a.id WHERE a.provider_scope=$1 AND a.cloudbase_uid IS NOT NULL AND NOT a.disabled AND r.role='administrator' AND a.id<>$2",[SCHOOL_SCOPE,account.id])
+   const activated=await client.query("SELECT a.id FROM fitness.accounts a JOIN fitness.admin_roles r ON r.account_id=a.id WHERE a.provider_scope=$1 AND a.cloudbase_uid IS NOT NULL AND NOT a.disabled AND r.role=$2 AND a.id<>$3",[SCHOOL_SCOPE,role,account.id])
    if(activated.rowCount)throw new Error('another administrator configured')
    const updated=await client.query("UPDATE fitness.accounts SET provider='cloudbase',cloudbase_uid=$2,disabled=false WHERE id=$1 AND (cloudbase_uid IS NULL OR cloudbase_uid=$2)",[account.id,remote.uid])
    if(!updated.rowCount)throw new Error('existing platform mapping differs')

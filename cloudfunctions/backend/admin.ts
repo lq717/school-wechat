@@ -1,3 +1,5 @@
+import {notifySessionOpen} from './system-scheduler'
+import {requireCollege} from './access'
 import { randomUUID } from 'node:crypto'
 import { BusinessError } from '../core/errors'
 import { transaction, read, lockSessions, lockStudent, dbNow, type SqlPool, type SqlClient } from './sql'
@@ -8,10 +10,16 @@ import { importStudents, previewImport, confirmImport, publish, getBatch } from 
 import { reviseReport, getReportRevisions } from './revisions'
 import { cleanupExpired } from './maintenance'
 import { createCollege } from './college'
+import {createScoreBrowser} from './score-browser'
+import {createStudentClasses} from './student-classes'
 import {createColleges} from './colleges'
 import {statistics} from './statistics'
+import {testModelConnection} from './model-connection'
+import {getAiSettings,saveAiSettings} from './advice-settings'
 export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
   const colleges=createColleges(pool)
+  const studentClasses=createStudentClasses(pool)
+  const scores=createScoreBrowser(pool)
   const collegeDispatch=createCollege(pool)
   async function sessions(c:SqlClient,id?:string) {
     return (await c.query(sessionSelect+(id?' WHERE s.id=$1':' ORDER BY s.start_at DESC'),id?[id]:[])).rows.map(adminSession)
@@ -33,10 +41,17 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
   }
   return {
     async dispatch(actor:Actor,action:string,args:unknown[]):Promise<unknown>{
-      if(actor.access?.level==='college'&&['getCollegeOverview','getStudentPage','getCollegeReportPage','exportCollegeReportPage'].includes(action))return collegeDispatch(actor,action,args)
+      if(actor.access?.level==='college'&&['getStatistics','exportStatistics'].includes(action)){const college=requireCollege(actor,'reports.view');if(action==='exportStatistics')requireCollege(actor,'reports.export');return statistics(pool,args[0],college)}
+      if(['getStudentScoreClassPage','getStudentScoreBatchPage','getStudentScorePage','getStudentScoreDetail','exportStudentScorePage'].includes(action))return scores(actor,action,args[0])
+      if(action==='getStudentClassPage')return studentClasses(actor,args[0])
+      if(actor.access?.level==='college'&&['getCollegeClassPage','getCollegeOverview','getStudentPage','getCollegeReportPage','exportCollegeReportPage'].includes(action))return collegeDispatch(actor,action,args)
       if(['getSessions','getSession','getBookings','getBookingPage','findCredential','changeBooking'].includes(action))checkinStaff(actor)
       else administrator(actor)
       switch(action){
+        case 'testModelConnection':return testModelConnection(pool,actor,args[0])
+        case 'getAiSettings':return getAiSettings(pool,actor)
+        case 'saveAiSettings':return saveAiSettings(pool,actor,args[0])
+        case 'exportStatistics':
         case 'getStatistics':return statistics(pool,args[0])
         case 'getColleges':return colleges.list(actor)
         case 'saveCollege':return colleges.save(actor,args[0])
@@ -51,9 +66,10 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
         case 'getStudentPage':return read(pool,async c=>{
           const q=object(args[0]),page=integer(q.page,1,100000),pageSize=integer(q.pageSize,1,100)
           const search=typeof q.search==='string'?q.search.trim().slice(0,100):'',college=typeof q.college==='string'?q.college:''
-          const filter=" FROM fitness.students WHERE ($1='' OR position(lower($1) in lower(student_no||' '||name||' '||class_name))>0) AND ($2='' OR college=$2)"
-          const total=Number((await c.query('SELECT count(*) AS n'+filter,[search,college])).rows[0].n)
-          const rows=(await c.query('SELECT *'+filter+' ORDER BY student_no,id LIMIT $3 OFFSET $4',[search,college,pageSize,(page-1)*pageSize])).rows
+          const className=q.className?text(q.className,100):''
+          const filter=" FROM fitness.students WHERE ($1='' OR position(lower($1) in lower(student_no||' '||name||' '||class_name))>0) AND ($2='' OR college=$2) AND ($3='' OR class_name=$3)"
+          const total=Number((await c.query('SELECT count(*) AS n'+filter,[search,college,className])).rows[0].n)
+          const rows=(await c.query('SELECT *'+filter+' ORDER BY student_no,id LIMIT $4 OFFSET $5',[search,college,className,pageSize,(page-1)*pageSize])).rows
           return {items:rows.map(student),total,colleges:(await c.query('SELECT DISTINCT college FROM fitness.students ORDER BY college')).rows.map(r=>r.college)}
         })
         case 'getSessionPage':return read(pool,async c=>{
@@ -91,9 +107,16 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           await c.query('INSERT INTO fitness.test_rounds(id,name,academic_year_start,sequence) VALUES($1,$2,$3,$4)',[id,name,year,sequence])
           return {id,name,academicYear:year+'—'+(year+1),sequence}
         })
-        case 'getRounds':return read(pool,async c=>(await c.query('SELECT id,name,academic_year_start,sequence FROM fitness.test_rounds ORDER BY academic_year_start DESC,sequence DESC,name')).rows.map(row=>({
+        case 'setExemptWindow':return transaction(pool,async c=>{
+          const q=object(args[0]),id=uuid(q.id),opens=timestamp(q.opens),closes=timestamp(q.closes),review=timestamp(q.reviewUntil)
+          if(!(opens<closes&&closes<=review))bad('申请开始须早于截止，审核截止不能早于申请截止')
+          const row=(await c.query('UPDATE fitness.test_rounds SET exempt_open_at=$2,exempt_close_at=$3,exempt_review_until=$4,exempt_window_version=exempt_window_version+1 WHERE id=$1 AND exempt_window_version=$5 RETURNING id',[id,new Date(opens),new Date(closes),new Date(review),integer(q.version)])).rows[0]
+          if(!row)throw new BusinessError('VERSION_CONFLICT','轮次已更新，请刷新')
+          await c.query("INSERT INTO fitness.admin_events(id,actor_id,action,target_id) VALUES($1,$2,'set_exempt_window',$3)",[randomUUID(),actor.accountId,id]);return row
+        })
+        case 'getRounds':return read(pool,async c=>(await c.query('SELECT * FROM fitness.test_rounds ORDER BY academic_year_start DESC,sequence DESC,name')).rows.map(row=>({
           id:String(row.id),name:String(row.name),academicYear:String(row.academic_year_start)+'—'+(Number(row.academic_year_start)+1),
-          sequence:Number(row.sequence),
+          sequence:Number(row.sequence),windowVersion:Number(row.exempt_window_version),opens:row.exempt_open_at,closes:row.exempt_close_at,reviewUntil:row.exempt_review_until,
         })))
         case 'getSessions':return read(pool,c=>sessions(c))
         case 'getSession':return read(pool,async c=>{
@@ -149,6 +172,7 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           await c.query('UPDATE fitness.sessions SET college_years=$2,booking_open_at=$3 WHERE id=$1',[id,collegeYears,bookingOpenAt===null?null:new Date(bookingOpenAt)])
           await c.query('DELETE FROM fitness.session_colleges WHERE session_id=$1',[id])
           for(const collegeId of collegeIds)await c.query('INSERT INTO fitness.session_colleges(session_id,college_id) VALUES($1,$2)',[id,collegeId])
+          await notifySessionOpen(c,id,actor.accountId)
           return (await sessions(c,id))[0]
         })
         case 'setSessionState':return transaction(pool,async c=>{
@@ -156,6 +180,7 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           if(!['open','paused','closed'].includes(state))bad()
           const result=await c.query('UPDATE fitness.sessions SET state=$2,version=version+1,updated_at=clock_timestamp() WHERE id=$1 AND version=$3',[id,state,version])
           if(!result.rowCount)throw new BusinessError('VERSION_CONFLICT','场次不存在或已更新')
+          await notifySessionOpen(c,id,actor.accountId)
           return (await sessions(c,id))[0]
         })
         case 'getBookings':return read(pool,async c=>{
@@ -199,8 +224,8 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           const ids=[...new Set(args[0].map(uuid))],patch=object(args[1]),college=text(patch.college,60),className=text(patch.className,60)
           const selected=(await c.query('SELECT id FROM fitness.students WHERE id=ANY($1::uuid[]) FOR UPDATE',[ids])).rows
           if(selected.length!==ids.length)throw new BusinessError('NOT_FOUND','部分学生已不存在')
-          await c.query('UPDATE fitness.students SET college=$2,class_name=$3,version=version+1,updated_at=clock_timestamp() WHERE id=ANY($1::uuid[])',[ids,college,className])
-          return (await c.query('SELECT * FROM fitness.students ORDER BY student_no')).rows.map(student)
+          await c.query('UPDATE fitness.students SET college=$2,class_name=$3,major=coalesce($4,major),version=version+1,updated_at=clock_timestamp() WHERE id=ANY($1::uuid[])',[ids,college,className,patch.major?text(patch.major,100):null])
+          return (await c.query('SELECT * FROM fitness.students WHERE id=ANY($1::uuid[]) ORDER BY student_no',[ids])).rows.map(student)
         })
         case 'getResultBatches':return read(pool,async c=>{
           const rows=(await c.query('SELECT id FROM fitness.result_batches ORDER BY test_date DESC,created_at DESC')).rows,result=[]

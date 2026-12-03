@@ -1,3 +1,7 @@
+import {acceptanceWorkflows} from './acceptance-workflows'
+import {automationApi} from './system-events'
+import {archivesApi} from './archives'
+import {runSystemTasks} from './system-scheduler'
 import type { ApiResult } from '../../shared/errors'
 import type { AppointmentCommand } from '../../shared/contracts'
 import { createAppointmentCore } from '../core/appointment'
@@ -8,9 +12,14 @@ import { createAuth } from './auth'
 import { createAdmin } from './admin'
 import {createImpersonation} from './impersonation'
 import { getPersonalAnalysis } from './analysis'
+import {getAdviceStatus} from './advice-status'
+import { getPeerComparison } from './peer-comparison'
 import {createQueryPages} from './query-pages'
 import {createExemptions} from './exemptions'
 import {createNotifications} from './notifications'
+import {accessLogPage,recordAccess} from './access-audit'
+import {systemAdministrator} from './models'
+import {createFeedback} from './feedback'
 import {checkinStaff} from './models'
 import type {Actor} from './models'
 import {randomUUID} from 'node:crypto'
@@ -26,14 +35,17 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
   const authProvider=provider||{login:unavailable,refresh:unavailable,verify:unavailable,logout:unavailable,
     ensureUser:unavailable,resetPassword:unavailable,getUser:unavailable}
   const crypto=createCrypto(config.credentialKey),auth=createAuth(pool,config.scope,authProvider),admin=createAdmin(pool,crypto.open)
+  const workflows=acceptanceWorkflows(pool)
   const core=createAppointmentCore(createPgBookingStore(pool,crypto),crypto.issuer)
   const impersonation=createImpersonation(pool,config.scope)
   const pages=createQueryPages(pool,crypto.open)
   const browseSlots=createSlotBrowser(pool,crypto.open)
   const exemptions=createExemptions(pool)
   const notifications=createNotifications(pool)
-  return {
-    async dispatch(group:string,value:unknown,wechat?:WechatIdentity):Promise<ApiResult<unknown>>{
+  const feedback=createFeedback(pool)
+  const automation=automationApi(pool),archives=archivesApi(pool)
+  const backend = {
+    async dispatch(group:string,value:unknown,wechat?:WechatIdentity,trace?:(actor:Actor,operation:string)=>void):Promise<ApiResult<unknown>>{
       let auditActor:Actor|undefined, auditAction=''
       try{
         const {action,args,accessToken,impersonationId}=envelope(value)
@@ -52,10 +64,24 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
         }else{
           const owner=await auth.resolve(accessToken)
           auditActor=owner
+          trace?.(owner,auditAction)
           if(group==='auth'&&action==='startImpersonation')return {success:true,data:await impersonation.start(owner,args[0])}
           if(group==='auth'&&action==='endImpersonation')return {success:true,data:await impersonation.end(owner,args[0])}
           const actor=impersonationId?await impersonation.resolve(owner,impersonationId,group,action):owner
-          if(group==='auth'&&['getMessage','getMessagePage','getNotificationPage','getNotificationReceipts','saveNotification','publishNotification'].includes(action))return {success:true,data:await notifications(actor,action,args)}
+          const accountActions=['getAccounts','provisionAccount','setAccountAccess','setAccountDisabled','resetPassword','linkAccount','getAccountStudentPage','getAccessLogPage']
+          if(group==='auth'&&accountActions.includes(action))systemAdministrator(actor)
+          if(actor.access?.level==='system'){
+            const allowed=group==='auth'&&[...accountActions,'getSession','getStudent','getAdminContact'].includes(action)||group==='admin'&&['getColleges','getAiSettings','saveAiSettings','testModelConnection','getAutomationSettings','saveAutomationSettings','getAutomationEventPage','runSystemChecks'].includes(action)
+            if(!allowed)throw new BusinessError('FORBIDDEN','系统管理员仅管理账号、模型配置和日志；业务数据请使用对应业务身份')
+          }
+          if(group==='admin'&&action==='runSystemChecks'){systemAdministrator(actor);return {success:true,data:await runSystemTasks(pool,config.scope)}}
+          if(group==='admin'&&['getAutomationSettings','saveAutomationSettings','getAutomationEventPage','getHealthAlertPage'].includes(action))return {success:true,data:await automation(actor,action,args[0])}
+          if(['admin','fitness'].includes(group)&&['getArchivePage','exportArchivePage','getArchiveDetail','getArchiveVersionPage','getArchiveChangePage','archiveAcademicYear'].includes(action))return {success:true,data:await archives(actor,action,args[0])}
+          if((group==='fitness'&&['getAdviceWeekLog','saveAdviceWeekLog'].includes(action))||(group==='admin'&&['getAlertFollowupPage','addAlertFollowup'].includes(action)))return {success:true,data:await workflows(actor,action,args[0])}
+          if(group==='auth'&&action==='getAccessLogPage')return {success:true,data:await accessLogPage(pool,actor,args[0])}
+          if(group==='auth'&&action==='getAccountStudentPage')return {success:true,data:await admin.dispatch(actor,'getStudentPage',args)}
+          if(group==='auth'&&['getFeedbackQuota','submitFeedback','getMyFeedbackPage','getMyFeedbackDetail','getFeedbackPage','getFeedbackDetail','handleFeedback'].includes(action))return {success:true,data:await feedback(actor,action,args)}
+          if(group==='auth'&&['getNotificationTargetPage','getMessage','getMessagePage','getNotificationPage','getNotificationReceipts','saveNotification','publishNotification'].includes(action))return {success:true,data:await notifications(actor,action,args)}
           if(group==='auth'){
             switch(action){
               case 'getStudent':data=await auth.getStudent(actor);break
@@ -131,6 +157,8 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
             }
           }else if(group==='fitness'){
             const person=studentId(actor)
+            if(action==='getAdviceStatus')return {success:true,data:await getAdviceStatus(pool,person,uuid(args[0]))}
+            if(action==='getMyComparison')return {success:true,data:await getPeerComparison(pool,person,uuid(args[0]),args[1]||'grade',args[2]===undefined?1:args[2])}
             if(action==='getMyAnalysis'||action==='getMyAdvice')return {success:true,data:await getPersonalAnalysis(pool,person,uuid(args[0]),action)}
             if(action==='getReportPage')return {success:true,data:await pages.reports(person,args[0])}
             if(!['getReports','getReport'].includes(action))bad('未知成绩操作')
@@ -157,6 +185,18 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
         }
         return failure(error)
       }
+    },
+  }
+  return {
+    runScheduled:()=>runSystemTasks(pool,config.scope),
+    async dispatch(group:string,value:unknown,wechat?:WechatIdentity):Promise<ApiResult<unknown>>{
+      let actor:Actor|undefined,operation=''
+      const result=await backend.dispatch(group,value,wechat,(a,op)=>{actor=a;operation=op})
+      if(actor){
+        try{await recordAccess(pool,actor,operation,result)}
+        catch{console.error(JSON.stringify({event:'access_audit_failed',operation}))}
+      }
+      return result
     },
   }
 }

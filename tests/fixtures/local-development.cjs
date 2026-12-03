@@ -11,7 +11,7 @@ exports.seedLocalAccounts=async(db,provider,studentIds,students,admin)=>{
   }
   await db.exec('BEGIN')
   try{
-    await account('super',['administrator','super_administrator'])
+    await account('super',['super_administrator'])
     await account('admin',['administrator'])
     await account('teacher',['checkin_staff'])
     await db.query('INSERT INTO fitness.colleges(id,name) SELECT gen_random_uuid(),college FROM fitness.students GROUP BY college ON CONFLICT(name) DO NOTHING')

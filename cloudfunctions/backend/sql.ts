@@ -1,3 +1,4 @@
+import {emitSystemNotice,studentReceivers} from './system-events'
 import { BusinessError } from '../core/errors'
 import type { BookingStore, BookingTransaction, IdempotentResult } from '../core/ports'
 import type { BookingRecord } from '../../shared/booking'
@@ -123,6 +124,8 @@ export function createPgBookingStore(pool: SqlPool, cipher: { seal(value:string)
       async appendEvent(e) {
         await client.query('INSERT INTO fitness.booking_events(id,booking_id,actor_id,action,from_session_id,to_session_id,occurred_at) VALUES($1,$2,$3,$4,$5,$6,$7)',
           [e.id,e.bookingId,e.actorId,e.action,e.fromSessionId,e.toSessionId,new Date(e.occurredAt)])
+        const b=(await client.query('SELECT student_id FROM fitness.bookings WHERE id=$1',[e.bookingId])).rows[0]
+        if(b)await emitSystemNotice(client,{actorId:e.actorId,key:'booking-event:'+e.id,kind:'booking',title:({create:'体测预约成功',reschedule:'体测预约已改约',cancel:'体测预约已取消',withdraw:'体测预约状态已更新',absent:'原预约已逾期'})[e.action],body:'您的体测预约状态已更新，请在预约记录中查看最新安排。',destination:{page:'bookings',bookingId:e.bookingId,studentId:String(b.student_id)},recipientSql:studentReceivers,values:[b.student_id]})
       },
     }
     return work(tx)

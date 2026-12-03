@@ -15,11 +15,14 @@ import { useResource, useMutation } from '../composables/resource'
 import { downloadCsv, fileFromEvent } from '../utils/files'
 import { parseCsv } from '../../../miniprogram/admin/services/csv'
 import ResourceError from '../components/ResourceError.vue'
-import {schoolAccess} from '../services/auth'
+import {access,schoolAccess} from '../services/auth'
 
 defineEmits<{ navigate: [value: string] }>()
-const current=ref(1)
-const {data,loading,error,refresh}=useResource(()=>managementService.getStudentPage({page:current.value,pageSize:20,search:search.value,...(college.value==='all'?{}:{college:college.value})}),{items:[] as AdminStudent[],total:0,colleges:[] as string[]})
+const current=ref(1),className=ref(''),classesOpen=ref(false),classPage=ref(1),classSearch=ref('')
+const classes=useResource(()=>managementService.getStudentClassPage({page:classPage.value,pageSize:20,search:classSearch.value,...(college.value==='all'?{}:{college:college.value})}),{items:[] as {college:string;className:string;students:number}[],total:0})
+function openClasses(){classesOpen.value=true;classPage.value=1;classSearch.value='';void classes.refresh()}
+function pickClass(row:{college:string;className:string}){college.value=row.college;className.value=row.className;classesOpen.value=false}
+const {data,loading,error,refresh}=useResource(()=>managementService.getStudentPage({page:current.value,pageSize:20,search:search.value,className:className.value,...(college.value==='all'?{}:{college:college.value})}),{items:[] as AdminStudent[],total:0,colleges:[] as string[]})
 const {data:collegeDirectory,error:collegeError,refresh:refreshColleges}=useResource(()=>schoolAccess.value?managementService.getColleges():Promise.resolve([]),[] as import('../../../shared/colleges').College[])
 const { busy, actionError, run } = useMutation()
 const search = ref(''),
@@ -30,8 +33,9 @@ const search = ref(''),
   importDialog = ref(false),
   incoming = ref(''),
   filename = ref('')
-const patch = reactive({ college: '', className: '' })
-watch([search, college], () => {
+watch(college,()=>{className.value='';classPage.value=1;classesOpen.value=false},{flush:'sync'})
+const patch = reactive({ college: '', className: '',major:'' })
+watch([search, college,className], () => {
   selected.value = []
   current.value=1
   void refresh()
@@ -49,7 +53,7 @@ const preview = computed(() => {
         sex: row[2],
         year: row[3],
         college: row[4],
-        className: row[5],
+        className: row[5],major:row[6]||'',
       }))
   } catch {
     return []
@@ -64,6 +68,7 @@ const columns = [
   { colKey: 'sex', title: '性别', width: 70 },
   { colKey: 'collegeYear', title: '大学年级', width: 100 },
   { colKey: 'college', title: '学院', width: 180 },
+  {colKey:'major',title:'专业',width:160,ellipsis:true},
   { colKey: 'className', title: '班级', width: 220 },
 ]
 const previewColumns = [
@@ -72,7 +77,7 @@ const previewColumns = [
   { colKey: 'sex', title: '性别' },
   { colKey: 'year', title: '年级' },
   { colKey: 'college', title: '学院' },
-  { colKey: 'className', title: '班级' },
+  { colKey: 'className', title: '班级' },{colKey:'major',title:'专业'},
 ]
 function changeSelection(value: Array<string | number>) {
   selected.value = value
@@ -80,28 +85,28 @@ function changeSelection(value: Array<string | number>) {
 async function exportRows() {
  await run(async()=>{
  const all:AdminStudent[]=[]
- for(let page=1;;page++){const result=await managementService.getStudentPage({page,pageSize:100,search:search.value,...(college.value==='all'?{}:{college:college.value})});all.push(...result.items);if(all.length>=result.total||!result.items.length)break}
+ for(let page=1;;page++){const result=await managementService.getStudentPage({page,pageSize:100,search:search.value,className:className.value,...(college.value==='all'?{}:{college:college.value})});all.push(...result.items);if(all.length>=result.total||!result.items.length)break}
   downloadCsv('学生名单', [
-    ['学号', '姓名', '性别', '年级', '学院', '班级'],
+    ['学号', '姓名', '性别', '年级', '学院', '班级','专业'],
     ...all.map((item) => [
       item.studentNo,
       item.name,
       item.sex === 'male' ? '男' : '女',
       item.collegeYear,
       item.college,
-      item.className,
+      item.className,item.major||'',
     ]),
   ])
  })
 }
 function template() {
   downloadCsv('学生名单模板', [
-    ['学号', '姓名', '性别', '年级', '学院', '班级'],
+    ['学号', '姓名', '性别', '年级', '学院', '班级','专业'],
   ])
 }
 function openEdit() {
   patch.college = ''
-  patch.className = ''
+  patch.className = '';patch.major=''
   actionError.value = ''
   edit.value = true
 }
@@ -140,7 +145,7 @@ onActivated(()=>{void refresh();if(schoolAccess.value)void refreshColleges()})
   <div class="page-heading">
     <div>
       <h1>学生名单</h1>
-      <p class="subtitle">{{schoolAccess?'维护学生档案，导入名单并批量调整学院、班级':'查看本院学生基本信息'}}</p>
+      <p class="subtitle">{{schoolAccess?'维护学生档案，导入名单并批量调整学院、班级':`仅查看${access?.college||'本院'}的学生与班级`}}</p>
     </div>
     <div v-if="schoolAccess" class="actions">
       <t-button variant="outline" @click="template">下载模板</t-button
@@ -168,20 +173,20 @@ onActivated(()=>{void refresh();if(schoolAccess.value)void refreshColleges()})
         clearable
         placeholder="搜索学号、姓名或班级"
         @change="current = 1"
-      /><t-select v-model="college" @change="current = 1"
+      /><t-select v-if="schoolAccess" v-model="college" @change="current = 1"
         ><t-option value="all" label="全部学院" /><t-option
           v-for="name in colleges"
           :key="name"
           :value="name"
           :label="name" /></t-select
-      ><RefreshButton variant="outline" :loading="loading" @click="refresh"
+      ><t-tag v-if="!schoolAccess" theme="primary" variant="light">{{access?.college}}</t-tag><t-button variant="outline" @click="openClasses">{{className||'选择班级'}}</t-button><t-button v-if="className" variant="text" @click="className=''">全部班级</t-button><RefreshButton variant="outline" :loading="loading" @click="refresh"
         >刷新</RefreshButton
       ><t-button v-if="schoolAccess" class="push-right" variant="outline" @click="exportRows"
         ><template #icon><DownloadIcon /></template>导出当前名单</t-button
       >
     </div>
     <div class="table-toolbar">
-      <span>共 {{ list.length }} 人 · 已选择 {{ selected.length }} 人</span
+      <span>共 {{ data.total }} 人 · 本页 {{ list.length }} 人 · 已选择 {{ selected.length }} 人</span
       ><t-button v-if="schoolAccess"
         theme="primary"
         variant="text"
@@ -225,7 +230,7 @@ onActivated(()=>{void refresh();if(schoolAccess.value)void refreshColleges()})
     <t-form label-align="top"
       ><t-form-item label="学院"
         ><t-select v-model="patch.college" filterable placeholder="请选择学院"><t-option v-for="item in collegeDirectory" :key="item.id" :value="item.name" :label="item.name"/></t-select></t-form-item
-      ><t-form-item label="班级"
+      ><t-form-item label="专业（选填，留空不修改）"><t-input v-model="patch.major" :maxlength="100"/></t-form-item><t-form-item label="班级"
         ><t-input
           v-model="patch.className"
           :maxlength="60" /></t-form-item></t-form
@@ -254,4 +259,11 @@ onActivated(()=>{void refresh();if(schoolAccess.value)void refreshColleges()})
       max-height="360"
       size="small"
   /></t-dialog>
+
+  <t-dialog placement="center" :visible="classesOpen" header="按班级查看学生" width="min(800px, 94vw)" :footer="false" @close="classesOpen=false">
+    <div class="toolbar"><t-input v-model="classSearch" placeholder="搜索班级" clearable @enter="classPage=1;classes.refresh()" @clear="classPage=1;classes.refresh()"/><t-button @click="classPage=1;classes.refresh()">查询</t-button></div>
+    <ResourceError :error="classes.error.value" @retry="classes.refresh"/>
+    <t-table row-key="id" :data="classes.data.value.items" :loading="classes.loading.value" :columns="[{colKey:'college',title:'学院'},{colKey:'className',title:'班级'},{colKey:'students',title:'学生人数',width:100},{colKey:'action',title:'操作',width:110}]"><template #action="{row}"><t-button variant="text" @click="pickClass(row)">查看学生</t-button></template></t-table>
+    <t-pagination v-model:current="classPage" :total="classes.data.value.total" :page-size="20" :show-page-size="false" @change="classes.refresh"/>
+  </t-dialog>
 </template>

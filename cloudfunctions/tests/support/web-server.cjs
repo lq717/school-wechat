@@ -36,6 +36,12 @@ async function reset(){
   await db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','browser-test','admin-test',$2)",[admin,uid])
   await db.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'administrator')",[admin])
   await db.query("INSERT INTO fitness.test_rounds(id,name,academic_year_start) VALUES($1,'浏览器回归轮次',2026)",[round])
+  if(!localDevelopment){
+  const systemId=randomUUID()
+  await provider.ensureUser({uid:systemId,username:'system-test',password:'System-test-123!'})
+  await db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','browser-test','system-test',$2)",[systemId,systemId])
+  await db.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'super_administrator')",[systemId])
+  }
   const fixture=createAdminMock(),studentIds=new Map(),sessionIds=new Map()
   await db.exec('BEGIN')
   for(const s of await fixture.getStudents()){
@@ -67,6 +73,7 @@ async function reset(){
   }
   await db.exec('COMMIT')
   if(localDevelopment)await require('../../../tests/fixtures/local-development.cjs').seedLocalAccounts(db,provider,studentIds,await fixture.getStudents(),admin)
+  if(localDevelopment&&process.env.SPORTS_RESTORE_PREVIEW==='1')await require('../../../tests/fixtures/restore-local-preview.cjs').restore(db,provider)
 }
 const server=http.createServer(async(req,res)=>{
   const origin=req.headers.origin
@@ -90,5 +97,6 @@ const server=http.createServer(async(req,res)=>{
     res.end(JSON.stringify(await backend.dispatch(req.url.slice(1),event)))
   }catch{res.writeHead(500).end('{"success":false,"error":{"code":"INTERNAL_ERROR","message":"测试服务异常"}}')}
 })
+if(localDevelopment)setInterval(()=>{if(backend)void backend.runScheduled().catch(()=>console.error('Local system tasks failed'))},30000).unref()
 reset().then(()=>server.listen(Number(process.env.TEST_SQL_PORT||5190),'127.0.0.1',()=>console.log(localDevelopment?'Local backend ready at http://127.0.0.1:5200':'SQL browser test server ready')))
 .catch(error=>{console.error(error);process.exitCode=1})
