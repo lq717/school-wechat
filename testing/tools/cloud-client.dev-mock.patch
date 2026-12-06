@@ -1,0 +1,55 @@
+﻿diff --git a/miniprogram/services/cloud-client.ts b/miniprogram/services/cloud-client.ts
+index a05ad6f..e852e06 100644
+--- a/miniprogram/services/cloud-client.ts
++++ b/miniprogram/services/cloud-client.ts
+@@ -23,9 +23,41 @@ export function savePlatformSession(session: PlatformSession) {
+   wx.setStorageSync(sessionKey, { uid: session.uid || getPlatformSession()?.uid || '', accessToken: session.accessToken, refreshToken: session.refreshToken, expiresAt: session.expiresAt,roles:session.roles })
+ }
+ export function clearPlatformSession() { clearImpersonation();wx.removeStorageSync(sessionKey) }
++// ══════════════════════════════════════════════════════════════
++// 本地联调开关（仅本地测试用，提交前删除这一整块）
++//   · 默认开启，请求直接打到本地 mock 服务（E:\C++\mock-backend\server.mjs）
++//   · 想临时关掉：开发者工具 Console 执行
++//       wx.setStorageSync('fitness-dev-mock', 'off')
++//     想恢复：wx.removeStorageSync('fitness-dev-mock')
++// ══════════════════════════════════════════════════════════════
++const DEV_MOCK_BASE = 'http://127.0.0.1:8787'
++function devMockBase(): string {
++  try {
++    return wx.getStorageSync('fitness-dev-mock') === 'off' ? '' : DEV_MOCK_BASE
++  } catch { return DEV_MOCK_BASE }
++}
++
+ async function send<T>(name: string, action: string, args: unknown[], token: string,asOwner=false): Promise<T> {
+-  if (!backendConfig.cloudEnvId) throw new ServiceError('BACKEND_NOT_CONFIGURED', '学校服务尚未配置，请联系管理员')
++  const mockBase = devMockBase()
++  if (!mockBase && !backendConfig.cloudEnvId) throw new ServiceError('BACKEND_NOT_CONFIGURED', '学校服务尚未配置，请联系管理员')
+   let result: unknown
++  if (mockBase) {
++    // 本地 mock：走普通 HTTP，协议与真实云函数一致（{success,data|error}）
++    try {
++      result = await new Promise<unknown>((resolve, reject) => {
++        wx.request({
++          url: mockBase + '/' + name,
++          method: 'POST',
++          header: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
++          data: { action, args },
++          success: r => resolve(r.data),
++          fail: e => reject(e),
++        })
++      })
++    } catch {
++      throw new ServiceError('NETWORK_ERROR', '连不上本地 mock 服务（http://127.0.0.1:8787），请先启动它')
++    }
++  } else {
+   try {
+     const response = await wx.cloud.callFunction({
+       name, config: { env: backendConfig.cloudEnvId },
+@@ -33,6 +65,7 @@ async function send<T>(name: string, action: string, args: unknown[], token: str
+     })
+     result = response.result
+   } catch { throw new ServiceError('NETWORK_ERROR', '暂时无法连接学校服务，请稍后重试') }
++  }
+   const response = result as { success?: boolean; data?: T; error?: { code?: string; message?: string } } | null
+   if (response && response.success === true) return response.data as T
+   const code = response?.error?.code || 'INTERNAL_ERROR'
