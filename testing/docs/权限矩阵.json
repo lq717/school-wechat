@@ -1,0 +1,770 @@
+[
+ {
+  "group": "auth",
+  "action": "login",
+  "required": "public",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "UNAUTHENTICATED",
+   "staff": "UNAUTHENTICATED",
+   "admin": "UNAUTHENTICATED",
+   "super": "UNAUTHENTICATED"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "getSession",
+  "required": "login",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "OK",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "getStudent",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "NOT_FOUND",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "bindStudent",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "CONFLICT",
+   "staff": "NOT_FOUND",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "getAdminContact",
+  "required": "login",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "OK",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "getAccounts",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "provisionAccount",
+  "required": "super",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "INVALID_ARGUMENT"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "resetPassword",
+  "required": "super",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "linkAccount",
+  "required": "super",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "INTERNAL_ERROR"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "setAccountDisabled",
+  "required": "super",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "startImpersonation",
+  "required": "super",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "auth",
+  "action": "endImpersonation",
+  "required": "login",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "OK",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getOverview",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getSessions",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getSession",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "saveSession",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "INVALID_ARGUMENT",
+   "super": "INVALID_ARGUMENT"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "setSessionState",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getSessionPage",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getBookings",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getBookingPage",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getStudents",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getStudentPage",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "updateStudents",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "importStudents",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getResultBatches",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getResultBatch",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getResultBatchPage",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "setPublished",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "previewImport",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "confirmImport",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "reviseReport",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "INTERNAL_ERROR",
+   "super": "INTERNAL_ERROR"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getReportRevisions",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getRounds",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "createRound",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "INVALID_ARGUMENT",
+   "super": "INVALID_ARGUMENT"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "cleanupExpired",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getSessionOptionPage",
+  "required": "staff",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "OK",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getWorkbenchPage",
+  "required": "staff",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "OK",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getExemptionPage",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "getExemptionDetail",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "reviewExemption",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "INTERNAL_ERROR",
+   "super": "INTERNAL_ERROR"
+  }
+ },
+ {
+  "group": "admin",
+  "action": "setAdminContact",
+  "required": "admin",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "FORBIDDEN",
+   "admin": "INVALID_ARGUMENT",
+   "super": "INVALID_ARGUMENT"
+  }
+ },
+ {
+  "group": "checkin",
+  "action": "findCredential",
+  "required": "staff",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "NOT_FOUND",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "checkin",
+  "action": "changeBooking",
+  "required": "staff",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "NOT_FOUND",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "checkin",
+  "action": "getSessions",
+  "required": "staff",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "OK",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "checkin",
+  "action": "getBookingPage",
+  "required": "staff",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "FORBIDDEN",
+   "staff": "OK",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "getSlots",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "OK",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "getSlot",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "NOT_FOUND",
+   "staff": "NOT_FOUND",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "getSlotBrowser",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "OK",
+   "admin": "OK",
+   "super": "OK"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "getBookings",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "getBooking",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "NOT_FOUND",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "getBookingPage",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "createBooking",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "NOT_FOUND",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "rescheduleBooking",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "NOT_FOUND",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "cancelBooking",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "NOT_FOUND",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "abandonBooking",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "NOT_FOUND",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "getExemptRounds",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "getMyExemptions",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "submitExemption",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "NOT_FOUND",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "appointment",
+  "action": "withdrawExemption",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "NOT_FOUND",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "fitness",
+  "action": "getReports",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "fitness",
+  "action": "getReport",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "NOT_FOUND",
+   "staff": "NOT_FOUND",
+   "admin": "NOT_FOUND",
+   "super": "NOT_FOUND"
+  }
+ },
+ {
+  "group": "fitness",
+  "action": "getReportPage",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "OK",
+   "staff": "FORBIDDEN",
+   "admin": "FORBIDDEN",
+   "super": "FORBIDDEN"
+  }
+ },
+ {
+  "group": "fitness",
+  "action": "getMyAnalysis",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "INVALID_ARGUMENT",
+   "staff": "INVALID_ARGUMENT",
+   "admin": "INVALID_ARGUMENT",
+   "super": "INVALID_ARGUMENT"
+  }
+ },
+ {
+  "group": "fitness",
+  "action": "getMyAdvice",
+  "required": "student",
+  "codes": {
+   "anon": "UNAUTHENTICATED",
+   "student": "INVALID_ARGUMENT",
+   "staff": "INVALID_ARGUMENT",
+   "admin": "INVALID_ARGUMENT",
+   "super": "INVALID_ARGUMENT"
+  }
+ }
+]
