@@ -17,7 +17,9 @@ import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 const BASE = process.argv[2] || 'http://127.0.0.1:5173'
-const API = 'http://127.0.0.1:3100'   // 假后端地址，请求全部被 route 拦截
+// 假后端地址必须和管理端 .env.local 里的 VITE_CLOUD_FUNCTION_BASE_URL 一致，
+// 否则 route 拦不到请求（之前写 3100，实际配的是 8787，测试全部打到真 mock）。
+const API = process.env.MOCK_BASE || 'http://127.0.0.1:8787'
 
 const requireFromAdminWeb = createRequire(path.join(ROOT, 'admin-web/package.json'))
 const { chromium } = requireFromAdminWeb('playwright')
@@ -42,9 +44,12 @@ const check = (label, condition, detail = '') => {
   else bad(label, detail || '断言失败')
 }
 
+// 免测审核在 12-07 的 RBAC 改动后只对学院管理员开放：
+// 学校管理员没有本院数据范围，菜单里根本不会出现这一项。
+const ACCESS = { level: 'college', college: '体育学院', permissions: ['students.view', 'reports.view', 'reports.export'] }
 const session = {
   accessToken: 'token', refreshToken: 'refresh', expiresAt: Date.now() + 3600_000,
-  roles: ['administrator'], student: null,
+  roles: ['college_administrator'], student: null, access: ACCESS,
 }
 
 const row = index => ({
@@ -64,7 +69,11 @@ async function mockBackend(page, exemption) {
     const body = route.request().postDataJSON()
     if (body.action === 'login') return route.fulfill({ json: { success: true, data: session } })
     if (body.action === 'getSession') {
-      return route.fulfill({ json: { success: true, data: { roles: ['administrator'], student: null } } })
+      return route.fulfill({ json: { success: true, data: { roles: ['college_administrator'], student: null, access: ACCESS } } })
+    }
+    // 收件箱角标会读 unread，桩返回 null 会让前端抛 Cannot read properties of null
+    if (body.action === 'getFeedbackPage' || body.action === 'getMessagePage' || body.action === 'getNotificationPage') {
+      return route.fulfill({ json: { success: true, data: { items: [], total: 0, unread: 0 } } })
     }
     return route.fulfill({ json: { success: true, data: null } })
   })
@@ -84,7 +93,16 @@ async function enterExemptions(page) {
   await page.getByPlaceholder('请输入管理员账号').fill('admin')
   await page.getByPlaceholder('请输入密码').fill('Campus@2026init')
   await page.getByRole('button', { name: '登录' }).click()
+  await page.waitForTimeout(1500)
+  // 学院管理员可见的页面少，免测审核会直接渲染成一级菜单；
+  // 若被收进「体测业务」分组里，则需要先展开分组。
+  const item = page.getByText('免测审核', { exact: true }).first()
+  if (!(await item.isVisible().catch(() => false))) {
+    await page.getByText('体测业务', { exact: true }).first().click().catch(() => {})
+    await page.waitForTimeout(700)
+  }
   await page.getByText('免测审核', { exact: true }).first().click()
+  await page.waitForTimeout(1600)
 }
 
 const emptyPage = { items: [], total: 0, page: 1, pageSize: 20, pendingTotal: 0 }
@@ -97,16 +115,18 @@ async function caseLoading(browser) {
   try {
     await mockBackend(page, async (body, route) => {
       if (body.action === 'getExemptionPage') {
-        await new Promise(r => setTimeout(r, 900))
+        // 进入页面后测试会等一段（enterExemptions 里等侧栏/登录渲染），
+        // 延迟必须明显长于那段等待，才测得到「加载中」这一刻。
+        await new Promise(r => setTimeout(r, 4000))
         return route.fulfill({ json: { success: true, data: emptyPage } })
       }
       return route.fulfill({ json: { success: true, data: { items: [], total: 0 } } })
     })
     await enterExemptions(page)
     await page.waitForTimeout(300)
-    const emptyVisibleDuringLoad = await page.getByText('没有符合条件的申请').isVisible().catch(() => false)
+    const emptyVisibleDuringLoad = await page.getByText('没有符合条件的免测申请').isVisible().catch(() => false)
     check('加载中不显示空态', !emptyVisibleDuringLoad)
-    await page.getByText('没有符合条件的申请').waitFor({ state: 'visible', timeout: 5000 })
+    await page.getByText('没有符合条件的免测申请').waitFor({ state: 'visible', timeout: 15000 })
     check('响应后显示空态', true)
   } catch (e) {
     bad('加载态', e.message)
@@ -126,8 +146,8 @@ async function caseEmpty(browser) {
       return route.fulfill({ json: { success: true, data: { items: [], total: 0 } } })
     })
     await enterExemptions(page)
-    await page.getByText('没有符合条件的申请').waitFor({ state: 'visible', timeout: 10000 })
-    ok('空列表显示「没有符合条件的申请」')
+    await page.getByText('没有符合条件的免测申请').waitFor({ state: 'visible', timeout: 10000 })
+    ok('空列表显示「没有符合条件的免测申请」')
   } catch (e) {
     bad('空状态', e.message)
   } finally {
@@ -189,12 +209,13 @@ async function caseDrawer(browser) {
     await enterExemptions(page)
     await page.getByText('学生1').waitFor({ state: 'visible', timeout: 10000 })
     await page.getByRole('button', { name: '查看材料' }).first().click()
-    await page.getByText('免测申请材料').waitFor({ state: 'visible', timeout: 10000 })
+    await page.getByText('证明材料').waitFor({ state: 'visible', timeout: 10000 })
     ok('点「查看材料」打开抽屉')
     await page.getByText('诊断证明.pdf').waitFor({ state: 'visible', timeout: 5000 })
     ok('抽屉内显示附件名称')
-    const link = page.getByRole('link', { name: '打开' })
-    check('附件带「打开」链接', await link.isVisible())
+    // 新版把附件操作从「打开」链接改成了「预览」按钮
+    const preview = page.getByRole('button', { name: /预览/ }).first()
+    check('附件带「预览」按钮', await preview.isVisible().catch(() => false))
   } catch (e) {
     bad('抽屉预览', e.message)
   } finally {
@@ -301,11 +322,8 @@ async function caseChinese(browser) {
     await page.getByText('学生1').waitFor({ state: 'visible', timeout: 10000 })
 
     const keywords = ['免测审核', '学生', '学院 / 班级', '体测轮次', '申请原因', '状态', '操作']
-    const missing = []
-    for (const kw of keywords) {
-      const visible = await page.getByText(kw).first().isVisible().catch(() => false)
-      if (!visible) missing.push(kw)
-    }
+    const keywordText = await page.locator('body').innerText()
+    const missing = keywords.filter(kw => !keywordText.includes(kw))
     check('关键文案均为中文', missing.length === 0, missing.length ? '缺失: ' + missing.join('、') : '7 项齐全')
 
     const bodyText = await page.locator('body').innerText()

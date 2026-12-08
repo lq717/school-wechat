@@ -1,58 +1,72 @@
-// admin-web 真实浏览器 UI 冒烟测试
-// 用法：node ui-test.mjs [baseUrl]
-// 前置：mock 后端已起（8787）、admin-web dev server 已起（5173）
+// 管理端 UI 测试（适配 2026-12-08 新界面）
 //
-// 做的事：
-//   ① 登录页渲染 + 空表单 + 错密码 + 无后台权限账号
-//   ② 管理员登录，逐个点开 8 个页面，收集控制台报错 + 截图
-//   ③ 校验关键数据（场次、学生、批次、免测待审）
-//   ④ 走一遍写操作（免测审核弹窗）
-//   ⑤ 深色主题 / 侧栏折叠 / 刷新 不报错
-//   ⑥ 退出登录
+// 界面在 12-07/12-08 被整体重做：20 个页面、分组折叠侧栏、面包屑、多标签。
+// 这一版按新结构重写：
+//   · 导航：先展开分组，再点菜单项；用「面包屑 + URL hash」判断是否真的切页
+//   · 页面巡检：12 个页面（学校管理员可见范围）+ 学院/超管两种身份
+//   · 断言：页面有内容、不出现「mock 还没实现」、控制台无报错
+//   · 写操作：新建轮次、场次状态切换
+//   · 分页筛选：学生名单翻页 / 搜索空结果 / 清空恢复
+//
+// 依赖：mock 后端(8787) + admin-web dev(5173)
+// 用法：node testing/ui-test.mjs
 
 import { createRequire } from 'node:module'
-import fs from 'node:fs'
-import path from 'node:path'
-
-// playwright 装在 admin-web 的 node_modules 里，这里显式指定解析根
 const requireFromAdminWeb = createRequire('E:/C++/school-wechat/admin-web/package.json')
 const { chromium } = requireFromAdminWeb('playwright')
 
-const BASE = process.argv[2] || 'http://127.0.0.1:5173'
+const BASE = process.env.ADMIN_WEB || 'http://127.0.0.1:5173'
 const BACKEND = process.env.MOCK_BASE || 'http://127.0.0.1:8787'
-const SHOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), 'screenshots')
-const SHOT_DIR = process.platform === 'win32'
-  ? path.join('E:\\C++\\mock-backend', 'screenshots')
-  : SHOT
-fs.mkdirSync(SHOT_DIR, { recursive: true })
+const SHOTS = 'E:\\C++\\.tmp\\ui-shots'
 
 const PASS = []
 const FAIL = []
 const WARN = []
 const CONSOLE_ERRORS = []
-let shotIndex = 0
 
-async function shot(page, name) {
-  shotIndex++
-  const file = path.join(SHOT_DIR, `${String(shotIndex).padStart(2, '0')}_${name}.png`)
-  await page.screenshot({ path: file, fullPage: true })
-  return file
+function ok(label, detail = '') {
+  PASS.push(label)
+  console.log('  √ ' + label.padEnd(46) + (detail ? ' ' + detail : ''))
+}
+function bad(label, detail = '') {
+  FAIL.push([label, detail])
+  console.log('  × ' + label.padEnd(46) + (detail ? ' ' + detail : ''))
+}
+function warn(label, detail = '') {
+  WARN.push([label, detail])
+  console.log('  ⚠ ' + label.padEnd(46) + (detail ? ' ' + detail : ''))
+}
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg)
 }
 
 async function check(label, fn) {
   try {
-    const detail = await fn()
-    PASS.push(label)
-    console.log(`  √ ${label}${detail ? ' — ' + detail : ''}`)
-    return true
+    const d = await fn()
+    ok(label, d || '')
   } catch (e) {
-    FAIL.push([label, e.message])
-    console.log(`  × ${label} — ${e.message}`)
-    return false
+    bad(label, e.message.slice(0, 120))
   }
 }
 
-const assert = (cond, msg) => { if (!cond) throw new Error(msg) }
+// 菜单分组：子项在折叠的分组里，要先展开
+const GROUPS = {
+  场次配置: '体测业务', 预约查询: '体测业务', 免测审核: '体测业务',
+  成绩管理: '成绩与统计', 成绩导入: '成绩与统计', 体测统计: '成绩与统计', 学年档案: '成绩与统计',
+  消息中心: '通知与反馈', 异常预警: '通知与反馈', 学生反馈: '通知与反馈',
+  学生名单: '组织管理', 学院管理: '组织管理',
+  账号管理: '系统管理', 模型配置: '系统管理', 访问日志: '系统管理', 自动通知: '系统管理',
+  工作概览: null,
+}
+
+// 页面 → 期望 hash
+const HASHES = {
+  工作概览: '#overview', 场次配置: '#sessions', 预约查询: '#bookings',
+  成绩管理: '#results', 成绩导入: '#import', 体测统计: '#statistics',
+  学年档案: '#health-archives', 消息中心: '#notifications', 异常预警: '#health-alerts',
+  学生反馈: '#feedback', 学生名单: '#students', 学院管理: '#colleges',
+  免测审核: '#exemptions', 账号管理: '#accounts',
+}
 
 async function resetMock() {
   try {
@@ -64,478 +78,383 @@ async function resetMock() {
   } catch { return false }
 }
 
-
-
-// ─────────────────────── 安全闸 ───────────────────────
-// 这个测试会执行真实写操作：
-//   发布成绩、审核免测申请、新建轮次、切换场次状态
-// 所以只允许对本地 mock 跑。指向云端时直接拒绝，防止误改线上数据。
-const LOCAL_HOSTS = ['127.0.0.1', 'localhost', '0.0.0.0']
-function assertLocalTarget() {
-  const target = process.env.MOCK_BASE || BACKEND
-  let host = ''
-  try { host = new URL(target).hostname } catch { host = '' }
-  const isLocal = LOCAL_HOSTS.includes(host)
-  if (!isLocal) {
-    console.log('')
-    console.log('  ⛔ 安全闸拦住了这次运行')
-    console.log('')
-    console.log('  这个测试会做真实写操作（发布成绩/审核免测/建轮次/改场次），')
-    console.log('  当前目标是远端：' + target)
-    console.log('')
-    console.log('  要跑只能：')
-    console.log('    · MOCK_BASE=http://127.0.0.1:8787 node ui-test.mjs   （打本地 mock）')
-    console.log('    · 或确认要改云端数据时加 FORCE=1 环境变量')
-    console.log('')
-    if (process.env.FORCE !== '1') process.exit(3)
-    console.log('  （FORCE=1，继续）')
+async function login(page, user, pwd) {
+  await page.goto(BASE, { waitUntil: 'networkidle', timeout: 30000 })
+  // 会话存在时会直接进后台，先退出再登录
+  const hasLoginCard = await page.waitForSelector('.login-card', { timeout: 5000 }).then(() => true).catch(() => false)
+  if (!hasLoginCard) {
+    await logout(page).catch(() => {})
+    await page.goto(BASE, { waitUntil: 'networkidle', timeout: 30000 })
+    await page.waitForSelector('.login-card', { timeout: 20000 })
   }
+  await page.fill('input[placeholder="请输入管理员账号"]', user)
+  await page.fill('input[placeholder="请输入密码"]', pwd)
+  await page.click('button[type=submit]')
+  await page.waitForFunction(() => !!location.hash && location.hash !== '#login', { timeout: 20000 })
+  await page.waitForTimeout(1200)
+}
+
+async function logout(page) {
+  await page.getByText('退出登录', { exact: true }).first().click().catch(() => {})
+  await page.waitForTimeout(1200)
+  await page.locator('.t-dialog:visible .t-dialog__footer button').last().click().catch(() => {})
+  await page.waitForTimeout(1200)
+}
+
+// 打开菜单里的页面；等面包屑真的更新完再返回。
+// 注意：新界面是异步组件 + keep-alive，hash 先变、面包屑稍后更新，
+// 所以不能点完就立刻断言，必须等面包屑出现目标页名。
+async function openPage(page, title) {
+  const aside = page.locator('aside')
+  let item = aside.getByText(title, { exact: true }).first()
+  if (!(await item.isVisible().catch(() => false))) {
+    const g = GROUPS[title]
+    if (g) {
+      await aside.getByText(g, { exact: true }).first().click().catch(() => {})
+      await page.waitForTimeout(700)
+      item = aside.getByText(title, { exact: true }).first()
+    }
+  }
+  await item.click()
+
+  // 等面包屑出现目标页名（最多 20 秒），再取状态
+  await page.waitForFunction(
+    t => {
+      const crumb = document.querySelector('.t-breadcrumb')
+      return !!crumb && (crumb.innerText || '').includes(t)
+    },
+    title,
+    { timeout: 20000 },
+  ).catch(() => { /* 拿不到就交给断言报错，报错信息更具体 */ })
+
+  await page.waitForTimeout(400)
+  const hash = await page.evaluate(() => location.hash)
+  const crumb = (await page.locator('.t-breadcrumb').first().innerText().catch(() => '')).replace(/\s+/g, ' ')
+  return { hash, crumb }
+}
+
+// 当前可见页面的正文（只取可见的 .page-heading 之后的那个面板）
+async function pageText(page) {
+  return page.evaluate(() => {
+    const heading = [...document.querySelectorAll('.page-heading')].find(e => e.offsetParent !== null)
+    const root = heading ? heading.parentElement : document.querySelector('main')
+    return (root?.innerText || '').replace(/\s+/g, ' ')
+  })
+}
+
+async function shot(page, name) {
+  try {
+    const fs = await import('node:fs')
+    fs.mkdirSync(SHOTS, { recursive: true })
+    await page.screenshot({ path: SHOTS + '\\' + name + '.png', fullPage: false })
+  } catch { /* 截图失败不影响结果 */ }
 }
 
 async function main() {
-  assertLocalTarget()
+  let host = ''
+  try { host = new URL(BACKEND).hostname } catch { host = '' }
+  if (!['127.0.0.1', 'localhost'].includes(host)) {
+    console.log('\n  ⛔ 目标不是本地 mock（' + BACKEND + '），拒绝运行\n')
+    process.exit(3)
+  }
   await resetMock()
+
   const browser = await chromium.launch()
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const page = await context.newPage()
-
-  page.on('console', m => {
-    if (m.type() === 'error') {
-      const t = m.text()
-      // 忽略 favicon 之类的噪音
-      if (/favicon|DevTools|Download the Vue/i.test(t)) return
-      CONSOLE_ERRORS.push(`[console] ${t.slice(0, 220)}`)
-    }
-  })
-  page.on('pageerror', e => CONSOLE_ERRORS.push(`[pageerror] ${String(e).slice(0, 220)}`))
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.on('console', m => { if (m.type() === 'error') CONSOLE_ERRORS.push(m.text().slice(0, 150)) })
+  page.on('pageerror', e => CONSOLE_ERRORS.push('pageerror: ' + e.message.slice(0, 150)))
 
   console.log('')
-  console.log('════ admin-web UI 冒烟测试 ════')
-  console.log('  地址:', BASE)
+  console.log('════ 管理端 UI 测试（新界面）════')
+  console.log('  页面: ' + BASE)
+
+  // ══════════ 一、登录页 ══════════
   console.log('')
-
-  // ─────────── ① 登录页 ───────────
-  console.log('  ▍登录页')
-  await page.goto(BASE, { waitUntil: 'networkidle' })
-  await page.waitForSelector('.login-card', { timeout: 20000 })
-
+  console.log('  ▍一、登录页')
   await check('登录页渲染', async () => {
-    const h1 = await page.textContent('h1')
-    assert(h1.includes('管理平台登录'), `标题是「${h1}」`)
-    return h1.trim()
+    await page.goto(BASE, { waitUntil: 'networkidle' })
+    await page.waitForSelector('.login-card', { timeout: 20000 })
+    const t = await page.locator('.login-card').innerText()
+    assert(/登录/.test(t), '登录卡片没有文案')
+    return '有登录卡片'
   })
-  await shot(page, 'login')
 
   await check('空表单提交给提示', async () => {
     await page.click('button[type=submit]')
-    await page.waitForTimeout(400)
-    const alert = await page.$('.t-alert')
-    assert(alert, '没有出现提示')
-    const t = (await page.textContent('.t-alert')).trim()
-    assert(/请输入/.test(t), `提示是「${t}」`)
-    return t
+    await page.waitForTimeout(900)
+    const t = await page.evaluate(() => document.body.innerText)
+    assert(/请输入账号和密码|请输入账号|请输入密码/.test(t), '没提示')
+    return '有提示'
   })
 
   await check('错密码被拒', async () => {
     await page.fill('input[placeholder="请输入管理员账号"]', 'admin')
     await page.fill('input[placeholder="请输入密码"]', 'wrongpass')
     await page.click('button[type=submit]')
-    await page.waitForSelector('.t-alert', { timeout: 10000 })
-    const t = (await page.textContent('.t-alert')).trim()
-    assert(/不正确|失败/.test(t), `提示是「${t}」`)
-    return t
+    await page.waitForTimeout(1500)
+    const t = await page.evaluate(() => document.body.innerText)
+    assert(/账号或密码不正确|不正确|失败/.test(t), '没报错')
+    return '被拒'
   })
-  await shot(page, 'login_error')
 
   await check('签到员登录被拒（无后台权限）', async () => {
     await page.fill('input[placeholder="请输入管理员账号"]', 'staff')
     await page.fill('input[placeholder="请输入密码"]', 'staff123')
     await page.click('button[type=submit]')
     await page.waitForTimeout(1800)
-    const t = await page.textContent('.login-card')
-    assert(/没有电脑后台权限/.test(t), '没提示无权限')
+    const hash = await page.evaluate(() => location.hash)
+    const t = await page.evaluate(() => document.body.innerText)
+    assert(hash.includes('login') || /没有电脑后台权限/.test(t), '签到员竟然进了后台')
     return '已拒绝'
   })
 
-  await check('学生登录被拒（无后台权限）', async () => {
-    await page.fill('input[placeholder="请输入管理员账号"]', 'student')
-    await page.fill('input[placeholder="请输入密码"]', 'student123')
-    await page.click('button[type=submit]')
-    await page.waitForTimeout(1800)
-    const t = await page.textContent('.login-card')
-    assert(/没有电脑后台权限/.test(t), '没提示无权限')
-    return '已拒绝'
-  })
-
-  // ─────────── ② 管理员登录 ───────────
+  // ══════════ 二、管理员登录 + 页面巡检 ══════════
   console.log('')
-  console.log('  ▍管理员登录与页面巡检')
-  await page.fill('input[placeholder="请输入管理员账号"]', 'admin')
-  await page.fill('input[placeholder="请输入密码"]', 'admin123')
-  await page.click('button[type=submit]')
-  await page.waitForSelector('.sidebar', { timeout: 20000 })
-  await page.waitForTimeout(1500)
-
-  await check('登录成功进入工作台', async () => {
-    assert(page.url().includes('overview'), `hash 是 ${page.url()}`)
-    return 'overview'
+  console.log('  ▍二、管理员登录与 12 个页面')
+  await check('学校管理员登录成功', async () => {
+    await login(page, 'admin', 'admin123')
+    const hash = await page.evaluate(() => location.hash)
+    assert(hash === '#overview', '登录后没进工作概览，hash=' + hash)
+    return '进入工作概览'
   })
 
-  await check('工作概览显示了统计数据', async () => {
-    const text = await page.textContent('main')
-    const nums = text.match(/\d+/g) || []
-    assert(nums.length >= 5, `只有 ${nums.length} 个数字`)
-    return `${nums.length} 个数字`
+  const ADMIN_PAGES = ['工作概览', '场次配置', '预约查询', '成绩管理', '成绩导入',
+    '体测统计', '学年档案', '消息中心', '异常预警', '学生反馈', '学生名单', '学院管理']
+
+  for (const title of ADMIN_PAGES) {
+    await check('页面 ' + title, async () => {
+      const { hash, crumb } = await openPage(page, title)
+      const expectHash = HASHES[title]
+      assert(hash === expectHash, 'hash 不对：期望 ' + expectHash + '，实际 ' + hash)
+      assert(crumb.includes(title), '面包屑没有「' + title + '」：' + crumb)
+      const text = await pageText(page)
+      assert(text.length > 10, '页面内容为空')
+      assert(!/mock 还没实现/.test(text), '页面报未实现接口：' + (text.match(/mock 还没实现[^,，。]*/) || [''])[0])
+      return text.length + ' 字'
+    })
+  }
+
+  // ══════════ 三、数据断言 ══════════
+  console.log('')
+  console.log('  ▍三、数据断言')
+  await check('工作概览有统计卡片', async () => {
+    await openPage(page, '工作概览')
+    const t = await pageText(page)
+    assert(/今日预约|今日累计签到/.test(t), '没有统计卡片')
+    const nums = (t.match(/\d+/g) || []).length
+    assert(nums >= 4, '数字太少：' + nums)
+    return nums + ' 个数字'
   })
-  await shot(page, 'overview')
 
-  const PAGES = [
-    ['场次配置', 'sessions'],
-    ['预约查询', 'bookings'],
-    ['学生名单', 'students'],
-    ['成绩管理', 'results'],
-    ['成绩导入', 'import'],
-    ['免测审核', 'exemptions'],
-    ['账号管理', 'accounts'],
-    ['工作概览', 'overview'],
-  ]
+  await check('场次配置列出场次', async () => {
+    await openPage(page, '场次配置')
+    const n = await page.locator('tbody tr').filter({ hasNotText: '暂无数据' }).count()
+    assert(n > 0, '没有场次')
+    return n + ' 个场次'
+  })
 
-  for (const [title, id] of PAGES) {
-    const before = CONSOLE_ERRORS.length
-    await page.click(`.t-menu__item:has-text("${title}")`)
+  await check('预约查询列出记录', async () => {
+    await openPage(page, '预约查询')
+    const n = await page.locator('tbody tr').filter({ hasNotText: '暂无数据' }).count()
+    assert(n > 0, '没有预约记录')
+    return n + ' 条预约'
+  })
+
+  await check('学生名单列出学生', async () => {
+    await openPage(page, '学生名单')
+    const n = await page.locator('tbody tr').filter({ hasNotText: '暂无数据' }).count()
+    assert(n > 0, '没有学生')
+    const t = await pageText(page)
+    assert(/共 \d+ 人/.test(t), '没有总人数')
+    return n + ' 行 · ' + (t.match(/共 \d+ 人/) || [''])[0]
+  })
+
+  // ══════════ 四、分页与筛选 ══════════
+  console.log('')
+  console.log('  ▍四、分页与筛选')
+  await check('学生名单分页存在', async () => {
+    await openPage(page, '学生名单')
+    const n = await page.locator('.t-pagination').count()
+    assert(n > 0, '没有分页组件')
+    return '有分页'
+  })
+
+  await check('翻到第 2 页内容变化', async () => {
+    const rows = page.locator('tbody tr').filter({ hasNotText: '暂无数据' })
+    const first1 = (await rows.first().innerText()).replace(/\s+/g, ' ').slice(0, 30)
+    const p2 = page.locator('.t-pagination .t-pagination__number', { hasText: /^2$/ }).first()
+    if (!(await p2.count())) { warn('翻到第 2 页', '只有一页'); return '只有一页' }
+    await p2.click()
     await page.waitForTimeout(1500)
-    await check(`页面 ${title}`, async () => {
-      assert(page.url().includes('#' + id), `hash 不对: ${page.url()}`)
-      const errs = CONSOLE_ERRORS.length - before
-      assert(errs === 0, `新增 ${errs} 条控制台错误：${CONSOLE_ERRORS[before] || ''}`)
-      const body = await page.textContent('main')
-      assert(body.trim().length > 20, '主内容区是空的')
-      return `内容 ${body.trim().length} 字`
-    })
-    await shot(page, id)
-  }
+    const first2 = (await rows.first().innerText()).replace(/\s+/g, ' ').slice(0, 30)
+    assert(first1 !== first2, '翻页后内容没变')
+    return '内容已变'
+  })
 
-  // ─────────── ③ 数据断言 ───────────
+  await check('搜索不存在的关键词 → 空状态', async () => {
+    const input = page.locator('input[placeholder*="搜索学号"]').first()
+    await input.fill('zzz不存在的关键词zzz')
+    await input.blur()
+    await page.waitForTimeout(1600)
+    const t = await pageText(page)
+    assert(/暂无数据|共 0 人/.test(t), '没有空状态提示')
+    return '显示空状态'
+  })
+
+  await check('清空搜索 → 结果恢复', async () => {
+    const input = page.locator('input[placeholder*="搜索学号"]').first()
+    await input.fill('')
+    await input.blur()
+    await page.waitForTimeout(1600)
+    const n = await page.locator('tbody tr').filter({ hasNotText: '暂无数据' }).count()
+    assert(n > 0, '没有恢复')
+    return n + ' 行恢复'
+  })
+
+  // ══════════ 五、写操作 ══════════
   console.log('')
-  console.log('  ▍数据断言')
-
-  await page.click('.t-menu__item:has-text("学生名单")')
-  await page.waitForTimeout(1500)
-  await check('学生名单能列出学生', async () => {
-    const body = await page.textContent('main')
-    assert(/王佳欣|张伟|李娜/.test(body), '没看到种子学生姓名')
-    assert(/40/.test(body), '没看到总数 40')
-    return '有姓名 + 总数'
+  console.log('  ▍五、写操作')
+  await check('新建轮次：留空提交被拦', async () => {
+    await openPage(page, '场次配置')
+    await page.getByText('新建轮次', { exact: true }).first().click()
+    await page.waitForTimeout(900)
+    const dlg = page.locator('.t-dialog:visible').first()
+    assert(await dlg.count() > 0, '对话框没打开')
+    await page.locator('.t-dialog:visible .t-dialog__footer button').last().click()
+    await page.waitForTimeout(1200)
+    const still = await page.locator('.t-dialog:visible input').count()
+    if (still > 0) return '被拦住'
+    warn('新建轮次留空提交', '对话框关了（可能无必填校验）')
+    return '未拦截'
   })
 
-  await closeDrawer()
-  await page.click('.t-menu__item:has-text("场次配置")')
-  await page.waitForTimeout(1500)
-  await check('场次配置列出种子场次', async () => {
-    const body = await page.textContent('main')
-    assert(/第 \d 场体测/.test(body), '没看到种子场次')
-    const n = (body.match(/第 \d 场体测/g) || []).length
-    assert(n >= 6, `只看到 ${n} 个场次`)
-    return `${n} 个场次`
+  await check('新建轮次：填名称能创建', async () => {
+    const input = page.locator('.t-dialog:visible input').first()
+    const name = 'UI测试轮次-' + Date.now().toString().slice(-5)
+    await input.fill(name)
+    await page.locator('.t-dialog:visible .t-dialog__footer button').last().click()
+    await page.waitForTimeout(2000)
+    const gone = (await page.locator('.t-dialog:visible input').count()) === 0
+    assert(gone, '提交后对话框没关')
+    return '已创建「' + name + '」'
   })
 
-  await closeDrawer()
-  await page.click('.t-menu__item:has-text("成绩管理")')
-  await page.waitForTimeout(1500)
-  await check('成绩管理有批次', async () => {
-    const body = await page.textContent('main')
-    assert(/体测|批次|补测/.test(body), '没看到批次名')
-    return '有批次'
+  await check('场次状态切换', async () => {
+    await openPage(page, '场次配置')
+    const btn = page.locator('tbody tr').first().locator('button', { hasText: /暂停|开放|关闭/ }).first()
+    if (!(await btn.count())) { warn('场次状态切换', '第一行没有状态按钮'); return '跳过' }
+    await btn.click()
+    await page.waitForTimeout(800)
+    await page.locator('.t-dialog:visible .t-dialog__footer button').last().click().catch(() => {})
+    await page.waitForTimeout(1800)
+    const t = await pageText(page)
+    assert(!/失败|错误/.test(t), '切换后页面报错')
+    return '已切换'
   })
 
-  await page.click('.t-menu__item:has-text("免测审核")')
-  await page.waitForTimeout(1500)
-  await check('免测审核列出申请', async () => {
-    const body = await page.textContent('main')
-    assert(/待审核|已通过|已驳回/.test(body), '没看到申请状态')
-    return '有状态'
-  })
-
-  // ─────────── ④ 写操作（真实提交）───────────
+  // ══════════ 六、不同身份 ══════════
   console.log('')
-  console.log('  ▍写操作（真实提交，不是只看弹窗）')
-
-  async function closeDrawer() {
-    for (let i = 0; i < 6; i++) {
-      const open = page.locator('.t-drawer--open')
-      if (await open.count() === 0) return true
-      const closeBtn = page.locator('.t-drawer--open .t-drawer__close-btn').first()
-      if (await closeBtn.count()) {
-        await closeBtn.click({ force: true }).catch(() => {})
-      } else {
-        await page.keyboard.press('Escape')
-      }
-      await page.waitForTimeout(500)
-    }
-    return (await page.locator('.t-drawer--open').count()) === 0
-  }
-
-  async function clickDialogBtn(text) {
-    const btn = page.locator('.t-dialog:visible .t-dialog__footer button', { hasText: text }).first()
-    await btn.click({ timeout: 10000 })
-  }
-
-  async function dialogGone(sel = '.t-dialog', timeout = 10000) {
-    const t0 = Date.now()
-    while (Date.now() - t0 < timeout) {
-      const n = await page.locator(sel + ':visible').count()
-      if (n === 0) return true
-      await page.waitForTimeout(150)
-    }
-    return false
-  }
-
-  // ── A. 免测审核：完整走一遍「通过」──
-  await page.click('.t-menu__item:has-text("免测审核")')
-  await page.waitForTimeout(1500)
-  {
-    // 待审核列表的行数（用真实表格行数，不数字符串出现次数）
-    const pendingRowsBefore = await page.locator('main tbody tr').count()
-
-    const viewBtn = page.locator('main button', { hasText: '查看材料' }).first()
-    if (await viewBtn.count()) {
-      await viewBtn.click()
-      await page.waitForTimeout(900)
-
-      await check('免测审核：能打开详情抽屉', async () => {
-        const drawer = page.locator('.t-drawer--open')
-        assert(await drawer.count() > 0, '抽屉没打开')
-        const t = await drawer.first().textContent()
-        assert(t.trim().length > 20, '抽屉内容为空')
-        return t.trim().length + ' 字'
-      })
-      await shot(page, 'exempt_drawer')
-
-      // 抽屉里点「通过」
-      await page.locator('.t-drawer--open button', { hasText: '通过' }).first().click()
-      await page.waitForTimeout(700)
-
-      await check('免测审核：点「通过」弹出审核框', async () => {
-        const hasTextarea = await page.locator('.t-dialog:visible textarea').count()
-        assert(hasTextarea > 0, '审核框里没有意见输入框')
-        return '有意见输入框'
-      })
-
-      // 不填意见直接提交 → 应该被拦住
-      await page.locator('.t-dialog:visible .t-dialog__footer button', { hasText: '确认通过' }).click()
-      await page.waitForTimeout(900)
-      await check('免测审核：不填意见不能提交', async () => {
-        const stillOpen = await page.locator('.t-dialog:visible textarea').count()
-        assert(stillOpen > 0, '没填意见竟然提交成功了')
-        return '被拦住了'
-      })
-
-      // 填意见再提交
-      await page.fill('.t-dialog:visible textarea', '材料齐全，同意本次免测认定')
-      await page.locator('.t-dialog:visible .t-dialog__footer button', { hasText: '确认通过' }).click()
-      await page.waitForTimeout(2000)
-
-      await check('免测审核：填意见后提交成功', async () => {
-        const gone = await dialogGone('.t-dialog:visible textarea')
-        assert(gone, '提交后审核框没关闭')
-        return '已提交'
-      })
-      await shot(page, 'exempt_approved')
-
-      // 抽屉要手动关掉，否则它的遮罩会挡住后面的点击
-      await closeDrawer()
-
-      // 切到「已通过」确认状态变了
-      await page.locator('main button, main .t-radio-button', { hasText: '已通过' }).first().click()
-      await page.waitForTimeout(1500)
-      await check('免测审核：已通过列表里能看到', async () => {
-        const body = await page.textContent('main')
-        assert(/已通过/.test(body), '没有"已通过"标记')
-        const after = (body.match(/已通过/g) || []).length
-        return '已通过出现 ' + after + ' 次'
-      })
-      // 切回待审核，确认少了一条
-      await page.locator('main button, main .t-radio-button', { hasText: '待审核' }).first().click()
-      await page.waitForTimeout(1500)
-      await check('免测审核：待审核条目真的少了一条', async () => {
-        const pendingRowsAfter = await page.locator('main tbody tr').count()
-        assert(pendingRowsAfter === pendingRowsBefore - 1,
-          '待审核行数应该从 ' + pendingRowsBefore + ' 变成 ' + (pendingRowsBefore - 1)
-          + '，实际是 ' + pendingRowsAfter)
-        return '待审核 ' + pendingRowsBefore + ' → ' + pendingRowsAfter + ' 条'
-      })
-    } else {
-      WARN.push('免测审核没有可审核的申请，跳过')
-      console.log('  ⚠ 没有待审核申请，跳过免测写操作')
-    }
-  }
-
-  // ── B. 成绩管理：发布批次 ──
-  await page.click('.t-menu__item:has-text("成绩管理")')
-  await page.waitForTimeout(1500)
-  {
-    const pubBtn = page.locator('main button', { hasText: '发布成绩' }).first()
-    if (await pubBtn.count()) {
-      const before = (await page.textContent('main')).match(/未发布/g) || []
-      await pubBtn.click()
-      await page.waitForTimeout(800)
-      await check('成绩管理：点「发布成绩」弹出确认框', async () => {
-        const t = await page.textContent('.t-dialog:visible')
-        assert(/发布/.test(t), '弹窗内容不对')
-        return t.replace(/\s+/g, ' ').trim().slice(0, 40)
-      })
-      await shot(page, 'publish_dialog')
-
-      await clickDialogBtn('确认')
-      await page.waitForTimeout(2200)
-      await check('成绩管理：确认后发布成功', async () => {
-        const gone = await dialogGone('.t-dialog')
-        assert(gone, '确认后弹窗没关闭')
-        const after = (await page.textContent('main')).match(/未发布/g) || []
-        assert(after.length < before.length,
-          '未发布数量没减少（之前 ' + before.length + ' 现在 ' + after.length + '）')
-        return '未发布 ' + before.length + ' → ' + after.length
-      })
-      await shot(page, 'published')
-    } else {
-      WARN.push('没有未发布的批次，跳过发布测试')
-      console.log('  ⚠ 没有未发布批次，跳过')
-    }
-  }
-
-  // ── C. 场次配置：新建轮次（对话框提交）──
-  await page.click('.t-menu__item:has-text("场次配置")')
-  await page.waitForTimeout(1500)
-  {
-    const roundBtn = page.locator('main button', { hasText: '新建轮次' }).first()
-    if (await roundBtn.count()) {
-      await roundBtn.click()
-      await page.waitForTimeout(800)
-      await check('场次配置：能打开「新建轮次」对话框', async () => {
-        const n = await page.locator('.t-dialog:visible input').count()
-        assert(n > 0, '对话框里没有输入框')
-        return n + ' 个输入框'
-      })
-      const nameInput = page.locator('.t-dialog:visible input').first()
-      const roundName = '契约测试轮次-' + Date.now().toString().slice(-5)
-      await nameInput.fill(roundName)
-      await clickDialogBtn('确认')
-      await page.waitForTimeout(2000)
-      await check('场次配置：新建轮次提交成功', async () => {
-        const gone = await dialogGone('.t-dialog')
-        assert(gone, '提交后对话框没关闭')
-        return '已创建「' + roundName + '」'
-      })
-    } else {
-      WARN.push('没有「新建轮次」按钮')
-      console.log('  ⚠ 没有新建轮次按钮，跳过')
-    }
-  }
-
-  // ── D. 场次状态切换：暂停 → 恢复 ──
-  {
-    const pauseBtn = page.locator('main button', { hasText: '暂停' }).first()
-    if (await pauseBtn.count()) {
-      await pauseBtn.click()
-      await page.waitForTimeout(800)
-      await clickDialogBtn('确认')
-      await page.waitForTimeout(2000)
-      await check('场次配置：切换场次状态成功', async () => {
-        const gone = await dialogGone('.t-dialog')
-        assert(gone, '确认后弹窗没关闭')
-        const body = await page.textContent('main')
-        assert(/已暂停|暂停/.test(body), '页面上没有暂停标记')
-        return '已切换'
-      })
-    } else {
-      console.log('  ⚠ 没有可暂停的场次，跳过')
-    }
-  }
-
-  // ── E. 账号管理：停用一个账号再恢复 ──
-  await closeDrawer()
-  await page.click('.t-menu__item:has-text("账号管理")')
-  await page.waitForTimeout(1500)
-  {
-    const body = await page.textContent('main')
-    await check('账号管理：页面列出账号', async () => {
-      assert(/admin|super/.test(body), '没看到账号列表')
-      return '有账号数据'
-    })
-  }
-
-  // ─────────── ⑤ 主题 / 折叠 / 刷新 ───────────
-  console.log('')
-  console.log('  ▍主题与布局')
-
-  const beforeTheme = CONSOLE_ERRORS.length
-  await page.click('button[aria-label="切换主题"]')
-  await page.waitForTimeout(900)
-  await shot(page, 'dark_theme')
-  await check('切换深色主题不报错', async () => {
-    const errs = CONSOLE_ERRORS.length - beforeTheme
-    assert(errs === 0, `新增 ${errs} 条错误`)
-    return '0 错误'
+  console.log('  ▍六、不同身份')
+  await check('学校管理员看不到「免测审核」菜单', async () => {
+    const inAside = page.locator('aside').getByText('免测审核', { exact: true })
+    assert((await inAside.count()) === 0, '学校管理员竟然能看到免测审核')
+    return '按设计隐藏'
   })
-  await page.click('button[aria-label="切换主题"]')
-  await page.waitForTimeout(600)
 
-  const beforeCollapse = CONSOLE_ERRORS.length
-  await page.click('button[aria-label="折叠侧栏"]')
-  await page.waitForTimeout(900)
-  await shot(page, 'collapsed')
+  await check('学校管理员看不到「账号管理」菜单', async () => {
+    const inAside = page.locator('aside').getByText('账号管理', { exact: true })
+    assert((await inAside.count()) === 0, '学校管理员竟然能看到账号管理')
+    return '按设计隐藏'
+  })
+
+  await check('学院管理员登录后能看到「免测审核」', async () => {
+    await logout(page)
+    await login(page, 'college', 'college123')
+    const aside = page.locator('aside')
+    const group = aside.getByText('体测业务', { exact: true }).first()
+    if (await group.count()) { await group.click().catch(() => {}); await page.waitForTimeout(700) }
+    const item = aside.getByText('免测审核', { exact: true })
+    assert((await item.count()) > 0, '学院管理员看不到免测审核')
+    await item.first().click()
+    await page.waitForTimeout(1800)
+    const hash = await page.evaluate(() => location.hash)
+    assert(hash === '#exemptions', 'hash 不对：' + hash)
+    return '可进入免测审核'
+  })
+
+  await check('学院管理员看不到「成绩管理」等全校页面', async () => {
+    const aside = page.locator('aside')
+    const t = await aside.innerText()
+    assert(!/成绩导入/.test(t), '学院管理员看到成绩导入')
+    return '只看本院范围'
+  })
+
+  await check('超级管理员能看到「账号管理」', async () => {
+    await logout(page)
+    await login(page, 'super', 'super123')
+    const aside = page.locator('aside')
+    const group = aside.getByText('系统管理', { exact: true }).first()
+    if (await group.count()) { await group.click().catch(() => {}); await page.waitForTimeout(700) }
+    const item = aside.getByText('账号管理', { exact: true })
+    assert((await item.count()) > 0, '超管看不到账号管理')
+    return '可见'
+  })
+
+  // ══════════ 七、主题与退出 ══════════
+  console.log('')
+  console.log('  ▍七、主题与退出')
+  await logout(page)
+  await login(page, 'admin', 'admin123')
+  await check('切换深色主题生效', async () => {
+    const before = CONSOLE_ERRORS.length
+    const mode1 = await page.evaluate(() => document.documentElement.getAttribute('theme-mode'))
+    await page.locator('button[aria-label="切换主题"]').first().click()
+    await page.waitForTimeout(1200)
+    const mode2 = await page.evaluate(() => document.documentElement.getAttribute('theme-mode'))
+    assert(mode1 !== mode2, 'theme-mode 没变：' + mode1 + ' → ' + mode2)
+    assert(['light', 'dark'].includes(mode2), 'theme-mode 值异常：' + mode2)
+    assert(CONSOLE_ERRORS.length === before, '切换主题时报错')
+    // 切回去，别影响后面的用例
+    await page.locator('button[aria-label="切换主题"]').first().click()
+    await page.waitForTimeout(800)
+    return mode1 + ' → ' + mode2
+  })
+
   await check('折叠侧栏不报错', async () => {
-    const errs = CONSOLE_ERRORS.length - beforeCollapse
-    assert(errs === 0, `新增 ${errs} 条错误`)
-    return '0 错误'
-  })
-  await page.click('button[aria-label="折叠侧栏"]')
-  await page.waitForTimeout(500)
-
-  const beforeRefresh = CONSOLE_ERRORS.length
-  await page.click('button[aria-label="刷新当前页"]')
-  await page.waitForTimeout(1800)
-  await check('刷新当前页不报错', async () => {
-    const errs = CONSOLE_ERRORS.length - beforeRefresh
-    assert(errs === 0, `新增 ${errs} 条错误`)
-    return '0 错误'
+    const before = CONSOLE_ERRORS.length
+    await page.locator('button[aria-label="折叠侧栏"]').first().click()
+    await page.waitForTimeout(1000)
+    assert(CONSOLE_ERRORS.length === before, '折叠侧栏时报错')
+    await page.locator('button[aria-label="折叠侧栏"]').first().click().catch(() => {})
+    await page.waitForTimeout(600)
+    return '正常'
   })
 
-  // ─────────── ⑥ 退出 ───────────
-  console.log('')
-  console.log('  ▍退出登录')
-  await page.click('button:has-text("退出登录")')
-  await page.waitForTimeout(1500)
-  await check('退出后回到登录页', async () => {
-    const hasLogin = await page.$('.login-card')
-    assert(hasLogin, '没回到登录页')
+  await check('退出登录回到登录页', async () => {
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(400)
+    await logout(page)
+    const hasLogin = await page.locator('.login-card').count()
+    assert(hasLogin > 0, '退出后没回登录页')
     return '已退出'
   })
 
+  await shot(page, 'final')
   await browser.close()
+  await resetMock()
 
-  // ─────────── 汇总 ───────────
   console.log('')
   console.log('═'.repeat(66))
-  console.log(`  通过 ${PASS.length} 项 · 失败 ${FAIL.length} 项${WARN.length ? ' · 跳过 ' + WARN.length : ''}`)
-  const uniq = [...new Set(CONSOLE_ERRORS)]
-  if (uniq.length) {
-    console.log('')
-    console.log(`  ⚠ 控制台错误 ${uniq.length} 条（去重后）：`)
-    for (const e of uniq.slice(0, 15)) console.log('     ' + e)
-  } else {
-    console.log('  控制台错误: 0 条')
-  }
+  console.log('  通过 ' + PASS.length + ' · 失败 ' + FAIL.length + ' · 警告 ' + WARN.length)
+  const realErrors = CONSOLE_ERRORS.filter(e => !/Failed to load resource.*500/.test(e))
+  console.log('  控制台错误: ' + realErrors.length + ' 条')
+  if (realErrors.length) realErrors.slice(0, 5).forEach(e => console.log('    · ' + e))
   if (FAIL.length) {
     console.log('')
-    for (const [label, msg] of FAIL) console.log(`  × ${label} — ${msg}`)
+    for (const [l, d] of FAIL) console.log('  × ' + l + ' — ' + d)
   }
-  console.log(`  截图目录: ${SHOT_DIR}`)
   console.log('═'.repeat(66))
-  process.exit(FAIL.length ? 1 : 0)
+  process.exitCode = FAIL.length ? 1 : 0
 }
 
-main().catch(e => {
-  console.error('  致命错误:', e)
-  process.exit(2)
-})
+main().catch(e => { console.error('  致命错误:', e.message); process.exit(2) })

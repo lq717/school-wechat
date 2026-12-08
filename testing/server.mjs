@@ -9,7 +9,7 @@
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { mountExtra } from './extra-handlers.mjs'
-import { load as loadReal, pickFor, reportFor, byReportId } from './real-data.mjs'
+import { load as loadReal, pickFor, reportFor, byReportId, pool } from './real-data.mjs'
 
 const PORT = Number(process.env.MOCK_PORT || 8787)
 const DAY = 86400000
@@ -74,6 +74,7 @@ const db = {
   revisions: {},  // reportId -> [ReportRevision]
   importTokens: new Map(),
   tokens: new Map(), // token -> {accountId, exp}
+  collegeAccess: new Map(), // accountId -> {college, permissions}（学院管理员的数据范围）
 }
 
 function seed() {
@@ -84,6 +85,16 @@ function seed() {
     { id: uid(), username: 'staff', password: 'staff123', roles: ['checkin_staff'], disabled: false, version: 1, uid: 'uid-staff', studentId: null },
     { id: uid(), username: 'disabled', password: 'disabled123', roles: ['administrator'], disabled: true, version: 1, uid: 'uid-off', studentId: null },
   ]
+  // 学院管理员：免测审核等「本院数据」功能只对它开放（学校管理员看不到）
+  const collegeAdmin = {
+    id: uid(), username: 'college', password: 'college123',
+    roles: ['college_administrator'], disabled: false, version: 1, uid: 'uid-college', studentId: null,
+  }
+  db.accounts.push(collegeAdmin)
+  db.collegeAccess.set(collegeAdmin.id, {
+    college: '体育学院',
+    permissions: ['students.view', 'reports.view', 'reports.export'],
+  })
 
   // ---- 学生 40 人 ----
   db.students = NAMES.map((name, i) => {
@@ -286,6 +297,21 @@ function mkExempt(idx, status, reasonCode, reasonLabel, text, reviewReason = '')
 }
 
 // ───────────────────────────── 认证 ─────────────────────────────
+// 权限上下文：与 cloudfunctions/backend/access.ts 的 loadAccess 保持一致。
+// 新前端（admin-web）要求 login / getSession 返回 access 字段，
+// 否则侧栏会按「无权限」处理，只剩工作概览。
+const COLLEGE_PERMISSIONS = ['students.view', 'reports.view', 'reports.export']
+function accessOf(account) {
+  const roles = account.roles || []
+  if (roles.includes('super_administrator')) return { level: 'system', college: null, permissions: [] }
+  if (roles.includes('administrator')) return { level: 'school', college: null, permissions: [...COLLEGE_PERMISSIONS] }
+  if (roles.includes('college_administrator')) {
+    const row = db.collegeAccess.get(account.id)
+    return { level: 'college', college: row ? row.college : null, permissions: row ? [...row.permissions] : [] }
+  }
+  return { level: roles.includes('checkin_staff') ? 'staff' : 'student', college: null, permissions: [] }
+}
+
 function issueTokens(account) {
   const accessToken = 'at_' + Buffer.from(JSON.stringify({ a: account.id, exp: Date.now() + HOUR() })).toString('base64url')
   const refreshToken = 'rt_' + Buffer.from(JSON.stringify({ a: account.id, exp: Date.now() + 7 * DAY })).toString('base64url')
@@ -295,6 +321,7 @@ function issueTokens(account) {
     expiresAt: Date.now() + HOUR(),
     roles: account.roles,
     student: !!account.studentId,
+    access: accessOf(account),
   }
 }
 
@@ -403,6 +430,7 @@ const handlers = {
       roles: acc.roles,
       student: st ? studentView(st) : null,
       username: acc.username,
+      access: accessOf(acc),
     }
   },
 
@@ -742,6 +770,74 @@ const handlers = {
   },
 
   // ══════════ admin: 总览 / 轮次 ══════════
+  // ── 新前端（2026-12-07 之后）新增的接口 ──
+  // 老 mock 没实现这些，页面会显示「mock 还没实现 xxx」，界面测试无从下手。
+  'admin/getColleges': (args, token) => {
+    isAdmin(token)
+    const names = [...new Set(db.students.map(s => s.college))]
+    const collegeAdmins = [...db.collegeAccess.values()]
+    return names.map((name, i) => ({
+      id: 'college-' + i, name, version: 1,
+      studentCount: db.students.filter(s => s.college === name).length,
+      administratorCount: collegeAdmins.filter(v => v.college === name).length,
+    }))
+  },
+  'admin/getStudentScorePage': (args, token) => {
+    isAdmin(token)
+    // 前端类型是 CollegeReportRow = { student, report }（嵌套），
+    // 不是扁平行。之前返回扁平结构导致 row.report.id 为 undefined，
+    // 表格 render 函数抛错，把 Vue 的 DOM 搞坏，后续切页全部失效。
+    const q = args[0] || {}
+    const size = Number(q.pageSize) || 20, page = Number(q.page) || 1
+    const rows = []
+    for (const b of db.batches) {
+      if (q.published === 'false' && b.published) continue
+      if (q.published === 'true' && !b.published) continue
+      for (const rec of b.records) {
+        const st = db.students.find(s => s.id === (rec.studentId || rec.student?.id))
+        if (!st) continue
+        if (q.college && st.college !== q.college) continue
+        if (q.className && st.className !== q.className) continue
+        if (q.sex && st.sex !== q.sex) continue
+        if (q.search && !(st.name.includes(q.search) || st.studentNo.includes(q.search))) continue
+        rows.push({
+          student: st,
+          report: rec.report,
+          batchId: b.id,
+          published: !!b.published,
+          spread: null,
+          delta: null,
+          previousScore: null,
+        })
+      }
+    }
+    return { items: rows.slice((page - 1) * size, page * size), total: rows.length }
+  },
+
+  'admin/getStatistics': (args, token) => {
+    isAdmin(token)
+    const empty = { name: '全部', count: 0, scored: 0, passed: 0, excellent: 0, passRate: null, excellentRate: null }
+    const rows = []
+    for (const st of db.students) {
+      rows.push(st.college)
+    }
+    const groups = [...new Set(rows)].map(name => ({
+      ...empty, name,
+      count: db.students.filter(s => s.college === name).length,
+    }))
+    return {
+      groupTotal: groups.length, years: [2026],
+      summary: { ...empty, count: db.students.length },
+      groups, trend: [], weak: [],
+    }
+  },
+  'admin/getArchivePage': (args, token) => { isAdmin(token); return { items: [], total: 0 } },
+  'admin/getHealthAlertPage': (args, token) => { isAdmin(token); return { items: [], total: 0 } },
+  'auth/getMessagePage': (args, token) => { requireAccount(token); return { items: [], total: 0, unread: 0 } },
+  'auth/getFeedbackPage': (args, token) => { requireAccount(token); return { items: [], total: 0, unread: 0 } },
+  'admin/getAiSettings': (args, token) => { isAdmin(token); return { version: 1, provider: 'mock', model: 'mock', endpoint: '', hasKey: false } },
+  'admin/getAutomationSettings': (args, token) => { isAdmin(token); return { version: 1, rules: {}, failedScore: 60, declineDelta: 10, exemptMin: 3, exemptPercent: 30, exemptDays: 7 } },
+
   'admin/getOverview': (args, token) => {
     isAdmin(token)
     const day = today()
@@ -881,6 +977,99 @@ const handlers = {
     if (!reportId || typeof reportId !== 'string') bad('INVALID_ARGUMENT', '缺少 reportId')
     return mockAdvice(acc, reportId)
   },
+  // 建议状态：真后端返回 AdviceEnvelope（包一层 status/时间戳），页面靠它决定显示什么
+  'fitness/getAdviceStatus': ([reportId], token) => {
+    const acc = requireAccount(token)
+    if (!reportId || typeof reportId !== 'string') bad('INVALID_ARGUMENT', '缺少 reportId')
+    const found = entryOf(reportId, acc)
+    if (!found) bad('NOT_FOUND', '成绩不存在或尚未发布')
+    const advice = found.entry.advice || null
+    return {
+      status: (advice && advice.status) || 'ready',
+      expectedAt: null,
+      generatedAt: found.report.updatedAt || null,
+      reportDate: found.report.date,
+      academicYear: found.report.academicYear,
+      advice,
+    }
+  },
+
+  // 同伴对比：真后端按同年级/本班聚合，只给汇总值，不暴露同学身份。
+  // mock 没有班级同学的成绩样本，用真实数据池里同名项目的均值当对照。
+  'fitness/getMyComparison': ([reportId, scope = 'grade', historyPage = 1], token) => {
+    const acc = requireAccount(token)
+    if (!reportId || typeof reportId !== 'string') bad('INVALID_ARGUMENT', '缺少 reportId')
+    if (scope !== 'grade' && scope !== 'class') bad('INVALID_ARGUMENT', '请选择同年级或本班对比')
+    const found = entryOf(reportId, acc)
+    if (!found) bad('NOT_FOUND', '成绩不存在或尚未发布')
+    const { entry, report } = found
+    const analysis = entry.analysis || {}
+    const itemNameToCode = {
+      肺活量: 'vital', '50米跑': 'sprint', 坐位体前屈: 'reach', 立定跳远: 'jump',
+      引体向上: 'pullup', 仰卧起坐: 'situp', '800米跑': 'run800', '1000米跑': 'run1000',
+    }
+    // 真实数据池里每个项目的分数，用来算「同龄人平均」
+    const poolByItem = new Map()
+    for (const other of pool) {
+      for (const it of (other.analysis?.items || [])) {
+        if (it.score === null || it.score === undefined) continue
+        if (!poolByItem.has(it.name)) poolByItem.set(it.name, [])
+        poolByItem.get(it.name).push(Number(it.score))
+      }
+    }
+    // 自己这一份：优先用报告里的单项，缺失再退回分析里的 items
+    const mineItems = []
+    for (const it of (report.items || [])) {
+      if (it.score === null || it.score === undefined) continue
+      mineItems.push({ name: it.name, score: Number(it.score) })
+    }
+    if (!mineItems.length) {
+      for (const it of (analysis.items || [])) {
+        if (it.score === null || it.score === undefined) continue
+        mineItems.push({ name: it.name, score: Number(it.score) })
+      }
+    }
+    const items = mineItems.map(it => {
+      const sample = poolByItem.get(it.name) || []
+      const average = sample.length
+        ? Math.round(sample.reduce((a, b) => a + b, 0) / sample.length * 10) / 10
+        : null
+      return {
+        code: itemNameToCode[it.name] || it.name,
+        name: it.name,
+        mine: it.score,
+        average,
+        sampleSize: sample.length,
+      }
+    })
+    const scored = (analysis.items || []).filter(i => i.score !== null && i.score !== undefined)
+    const overall = scored.length
+      ? Math.round(scored.reduce((a, b) => a + Number(b.score), 0) / scored.length * 10) / 10
+      : null
+    const history = analysis.history || []
+    return {
+      date: report.date,
+      grade: report.grade,
+      history,
+      historyPage: Number(historyPage) || 1,
+      historyTotal: history.length,
+      itemTrends: analysis.itemTrends || [],
+      scope,
+      label: scope === 'class' ? '本班' : '同年级',
+      sampleSize: pool.length,
+      minimumSample: 5,
+      average: overall,
+      mine: report.totalScore,
+      note: '对照数据来自本地样例数据的总体均值，仅用于界面联调。',
+      items,
+      grades: [
+        { name: '优秀', count: 0 },
+        { name: '良好', count: 0 },
+        { name: '及格', count: 0 },
+        { name: '不及格', count: 0 },
+      ],
+    }
+  },
 }
 
 // 占位图（1x1 透明 PNG），避免管理端图片预览报错
@@ -1001,7 +1190,10 @@ const server = http.createServer(async (req, res) => {
 
   const action = payload.action
   const args = Array.isArray(payload.args) ? payload.args : []
-  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')
+  // 新版权小程序客户端把令牌放在请求体 accessToken 里（云端函数就是这么收的），
+  // Web 端仍用 Authorization 头。两种都要认，否则小程序请求全被判未登录。
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '') ||
+    String(payload.accessToken || '')
 
   // 测试专用：重置内存数据（各测试套件开跑前调一次，避免互相污染）
   if (name === '_mock' && action === 'reset') {

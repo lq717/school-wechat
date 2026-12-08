@@ -80,6 +80,7 @@ globalThis.wx = {
   setTabBarItem: () => {},
   setTabBarBadge: () => {},
   removeTabBarBadge: () => {},
+  getAccountInfoSync: () => ({ miniProgram: { appId: 'wx10df80d6d2eb526a', envVersion: 'develop' }, plugin: {} }),
   getSystemInfoSync: () => ({ windowWidth: 375, windowHeight: 667, pixelRatio: 2, statusBarHeight: 20, platform: 'devtools', safeArea: { top: 20, bottom: 667 } }),
   getWindowInfo: () => ({ windowWidth: 375, windowHeight: 667, pixelRatio: 2, statusBarHeight: 20 }),
   getStorageInfoSync: () => ({ keys: [...storage.keys()] }),
@@ -111,6 +112,16 @@ globalThis.WechatMiniprogram = {}
 
 // ─────────────────────── 页面实例 ───────────────────────
 const requireFromMp = createRequire(path.join(MP, 'app.ts'))
+
+// 新版 cloud-client（12-07 之后）内置本地后端模式，不再需要 DEV_MOCK 补丁：
+// 打开开关 + 指向 mock，wx.request 就会打到 127.0.0.1:8787。
+{ 
+  const backend = requireFromMp(path.join(MP, 'config', 'backend.ts'))
+  backend.backendConfig.useLocalInDevtools = true
+  backend.backendConfig.localBaseUrl = 'http://127.0.0.1:8787'
+  // 分析/建议接口默认指向 5210 预览服务；这里统一走 mock，一套服务够用
+  backend.backendConfig.localAnalysisPreviewUrl = 'http://127.0.0.1:8787'
+}
 
 function loadPage(relPath) {
   currentPageDef = null
@@ -161,6 +172,9 @@ async function waitFor(fn, { timeout = 8000, step = 100 } = {}) {
 }
 
 // ─────────────────────── 登录（给 storage 填令牌）───────────────────────
+// 注意：新版 cloud-client 在本地后端模式下，会话键带 ':local' 后缀
+// （sessionKey = 'fitness-cloudbase-session-v1' + (localUrl ? ':local' : '')），
+// 写错键会导致所有请求被当成未登录。
 async function login(account, password) {
   const res = await httpRequest({
     url: MOCK + '/auth', method: 'POST',
@@ -168,7 +182,7 @@ async function login(account, password) {
   })
   if (!res.data || !res.data.success) throw new Error('登录失败: ' + JSON.stringify(res.data))
   const s = res.data.data
-  storage.set('fitness-cloudbase-session-v1', {
+  storage.set('fitness-cloudbase-session-v1:local', {
     uid: '', accessToken: s.accessToken, refreshToken: s.refreshToken,
     expiresAt: s.expiresAt, roles: s.roles,
   })
@@ -374,7 +388,7 @@ async function runStudent() {
     const p = instantiate(def)
     // 先拿一个真实 reportId
     const r = await httpRequest({ url: MOCK + '/fitness', method: 'POST',
-      header: { authorization: 'Bearer ' + storage.get('fitness-cloudbase-session-v1').accessToken },
+      header: { authorization: 'Bearer ' + storage.get('fitness-cloudbase-session-v1:local').accessToken },
       data: { action: 'getReports', args: [] } })
     const rid = r.data && r.data.data && r.data.data[0] && r.data.data[0].id
     if (rid) {
