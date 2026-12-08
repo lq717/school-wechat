@@ -38,10 +38,23 @@ testing/
 ├── admin-logic-test.mjs    管理端异常分支/分页/表单（16 项）
 ├── mp-ui-sim.mjs           小程序页面逻辑无头模拟（25 项）
 ├── mp-service-test.mjs     小程序 service 层逻辑（34 项）
+├── linkage-extra.mjs       补充链路（25 项，跑真实 backend + PGlite 内存库）
+├── ui-states.mjs           管理端界面状态（15 项，加载/空/错/抽屉/分页/小屏）
 ├── openapi/                OpenAPI 3.1 规范 + 生成与校验脚本
 ├── docs/                   测试报告、权限矩阵
 └── tools/                  辅助脚本（md2docx、云上部署、数据分析生成）
 ```
+
+### 两个补充套件与既有套件的分工
+
+| 套件 | 打哪里 | 证明什么 |
+| --- | --- | --- |
+| `role-flow.py` | mock 服务器（8787） | 权限边界覆盖广、协议正确 |
+| **`linkage-extra.mjs`** | **真实 `cloudfunctions/backend` + PGlite** | 业务规则在真实代码里也成立（mock 是手写的，后端改了 mock 不会变） |
+| `ui-test.mjs` | 真实浏览器 + mock | 8 个页面点得开、不报错 |
+| **`ui-states.mjs`** | **真实浏览器 + route 拦截** | 加载/空/错误/抽屉/分页/小屏这些状态对不对 |
+
+`linkage-extra.mjs` 补了 role-flow 没有的 3 条链路：轮次规则（大一 1 次 / 大三 2 次）、驳回重提、学生间数据隔离；另有 3 条与 role-flow 重叠但用真代码复核。
 
 ---
 
