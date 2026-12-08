@@ -1,5 +1,5 @@
 import {callCloud} from './cloud-client'
-import type {ArchiveQuery,ArchiveRow} from '../../shared/archives'
+import type {ArchiveQuery,ArchiveRow} from '../models/archives'
 export const archivesService={
  page:(query:ArchiveQuery)=>callCloud<{items:ArchiveRow[];total:number}>('fitness','getArchivePage',[query]),
  detail:(id:string)=>callCloud<ArchiveRow>('fitness','getArchiveDetail',[{id}]),

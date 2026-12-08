@@ -6,7 +6,7 @@
   <page-state loading="{{loading}}" error="{{error}}" bind:retry="loadContact">
     <block wx:if="{{contact}}">
       <view class="contact-name">{{contact.name}}</view>
-      <view wx:if="{{!hasContact}}" class="contact-empty">管理员联系方式暂未公布，请通过学校现有渠道联系体测负责老师。</view>
+      <view wx:if="{{!hasContact}}" class="contact-empty">请点击“提交问题”发送给管理员，回复可在“我的反馈”中查看。</view>
       <t-cell wx:if="{{contact.phone}}" title="联系电话" note="{{contact.phone}}" arrow bind:click="callPhone" />
       <t-cell wx:if="{{contact.wechat}}" title="管理员微信" note="{{contact.wechat}}"><t-button slot="right-icon" size="small" variant="text" theme="primary" data-field="wechat" bind:tap="copyContact">复制</t-button></t-cell>
       <t-cell wx:if="{{contact.email}}" title="咨询邮箱" note="{{contact.email}}"><t-button slot="right-icon" size="small" variant="text" theme="primary" data-field="email" bind:tap="copyContact">复制</t-button></t-cell>

@@ -1,7 +1,8 @@
 // 学生端与现场工作台共用已部署的五个 CloudBase 业务函数。
 export const backendConfig = {
   cloudEnvId: 'sports-project-dev-d0c0vbf2ec085',
-  useLocalInDevtools: true,
+  // 当前连接真实云环境；本地数据测试需显式开启。
+  useLocalInDevtools: false,
   localBaseUrl: 'http://127.0.0.1:5200',
   // 显式本地分析页面测试服务，仅开发者工具生效。
   localAnalysisPreviewUrl: 'http://127.0.0.1:5210',

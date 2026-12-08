@@ -6,7 +6,8 @@
     "dev:local": "node scripts/local-dev.cjs",
     "check": "node scripts/check.cjs",
     "postinstall": "node scripts/prepare-assets.cjs",
-    "prepare:assets": "node scripts/prepare-assets.cjs"
+    "prepare:assets": "node scripts/prepare-assets.cjs",
+    "demo:local": "node tests/fixtures/acceptance-demo.cjs"
   },
   "keywords": [],
   "author": "",

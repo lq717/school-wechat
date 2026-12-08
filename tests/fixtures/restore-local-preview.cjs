@@ -6,7 +6,7 @@ exports.restore=async(db,provider)=>{
  const accounts=new Map((await db.query('SELECT id,subject FROM fitness.accounts')).rows.map(a=>[a.subject,a.id]))
  for(const account of backup.accounts){
   if(accounts.has(account.username))continue
-  if(account.username!=='college-test')throw Error('Unknown local account; preserve its credentials before restore')
+  if(!['college-test','college-other'].includes(account.username))throw Error('Unknown local account; preserve its credentials before restore')
   await provider.ensureUser({uid:account.uid,username:account.username,password:'College-test-123!'})
   await db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid,disabled) VALUES($1,'cloudbase','browser-test',$2,$3,$4)",[account.id,account.username,account.uid,account.disabled])
   for(const role of account.roles)await db.query('INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,$2)',[account.id,role])

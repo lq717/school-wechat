@@ -61,6 +61,27 @@ function chooseImages(count: number): Promise<{ path: string; size: number }[]> 
   })
 }
 
+function imageExtension(src: string): Promise<'jpg' | 'png'> {
+  return new Promise((resolve,reject) => wx.getImageInfo({
+    src,
+    success: info => {
+      if(info.type==='png')resolve('png')
+      else if(info.type==='jpeg'||info.type==='jpg')resolve('jpg')
+      else reject(new Error('仅支持 JPG、PNG 格式的图片'))
+    },
+    fail: () => reject(new Error('无法读取图片，请重新选择')),
+  }))
+}
+
+function uploadFailure(error: unknown): string {
+  const value=error&&typeof error==='object'?error as {errMsg?:unknown;message?:unknown}:{}
+  const message=String(value.errMsg||value.message||'')
+  if(/Storage bucket not found|STORAGE_BUCKET_NOT_FOUND/i.test(message))return '附件服务暂不可用，请联系管理员'
+  if(/permission|access.denied|not authorized/i.test(message))return '附件上传权限不足，请联系管理员'
+  if(message==='仅支持 JPG、PNG 格式的图片'||message==='无法读取图片，请重新选择')return message
+  return '上传失败，请重试'
+}
+
 function choosePdfs(count: number): Promise<{ path: string; name: string; size: number }[]> {
   return new Promise((resolve, reject) => {
     wx.chooseMessageFile({
@@ -220,27 +241,28 @@ Component({
         return
       }
       this.setData({ uploading: true, uploadKind: 'image' })
+      const uploaded: LocalFile[] = []
       try {
         const picked = await chooseImages(maxFiles - this.data.files.length)
-        const uploaded: LocalFile[] = []
         for (const [index, file] of picked.entries()) {
           if (file.size > maxFileBytes) {
             wx.showToast({ title: '图片超过 10MB，请压缩后重传', icon: 'none' })
             continue
           }
-          const name = '证明材料-' + (this.data.files.length + index + 1) + '.jpg'
-          const cloudPath = 'exempt/' + student.id + '/' + Date.now() + '-' + index + '.jpg'
+          const ext = await imageExtension(file.path)
+          const name = '证明材料-' + (this.data.files.length + index + 1) + '.' + ext
+          const cloudPath = 'exempt/' + student.id + '/' + Date.now() + '-' + index + '.' + ext
           const fileId = await uploadToCloud(cloudPath, file.path)
           uploaded.push({
-            fileId, fileName: name, mime: 'image/jpeg', sizeBytes: file.size,
+            fileId, fileName: name, mime: mimeOf(ext), sizeBytes: file.size,
             sizeText: sizeText(file.size), kind: 'image',
           })
         }
-        await this.addFiles(uploaded)
       } catch (error) {
-        const message = error instanceof Error ? error.message : '上传失败'
-        if (!/cancel/i.test(message)) wx.showToast({ title: '上传失败，请重试', icon: 'none' })
+        const message = error instanceof Error ? error.message : String((error as {errMsg?:string})?.errMsg||'')
+        if (!/cancel/i.test(message)) wx.showToast({ title: uploadFailure(error), icon: 'none' })
       } finally {
+        await this.addFiles(uploaded)
         this.setData({ uploading: false, uploadKind: '' })
       }
     },
@@ -259,9 +281,9 @@ Component({
         return
       }
       this.setData({ uploading: true, uploadKind: 'pdf' })
+      const uploaded: LocalFile[] = []
       try {
         const picked = await choosePdfs(maxFiles - this.data.files.length)
-        const uploaded: LocalFile[] = []
         for (const [index, file] of picked.entries()) {
           if (file.size > maxFileBytes) {
             wx.showToast({ title: 'PDF 超过 10MB，请压缩后重传', icon: 'none' })
@@ -276,11 +298,11 @@ Component({
             sizeText: sizeText(file.size), kind: 'pdf',
           })
         }
-        await this.addFiles(uploaded)
       } catch (error) {
-        const message = error instanceof Error ? error.message : '上传失败'
-        if (!/cancel/i.test(message)) wx.showToast({ title: '上传失败，请重试', icon: 'none' })
+        const message = error instanceof Error ? error.message : String((error as {errMsg?:string})?.errMsg||'')
+        if (!/cancel/i.test(message)) wx.showToast({ title: uploadFailure(error), icon: 'none' })
       } finally {
+        await this.addFiles(uploaded)
         this.setData({ uploading: false, uploadKind: '' })
       }
     },

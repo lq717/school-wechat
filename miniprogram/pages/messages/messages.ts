@@ -1,7 +1,7 @@
 import {notificationService} from '../../services/notification.service'
 import {loadResource,invalidateResource} from '../../utils/resource'
 import {navigate,routes} from '../../utils/navigation'
-import type {Notice} from '../../../shared/notifications'
+import type {Notice} from '../../models/notifications'
 const date=(value:string|null)=>value?value.slice(0,10):''
 Component({
  data:{loading:true,error:'',page:1,pageSize:20,pageCount:0,total:0,unread:0,items:[] as Array<Notice&{date:string}>,detail:null as (Notice&{date:string})|null,id:''},

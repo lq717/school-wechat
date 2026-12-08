@@ -31,12 +31,18 @@ export function downloadCsv(name: string, rows: unknown[][]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 export async function downloadXlsx(name:string, rows:(string|number|null|undefined)[][]) {
+  return downloadXlsxWorkbook(name,[{name:'体质数据',rows}])
+}
+export async function downloadXlsxWorkbook(name:string,sheets:{name:string;rows:(string|number|null|undefined)[][]}[]) {
   const {Workbook}=await import('exceljs')
-  const workbook=new Workbook(),sheet=workbook.addWorksheet('体质数据',{views:[{state:'frozen',ySplit:1}]})
+  const workbook=new Workbook()
+  for(const entry of sheets){
+  const rows=entry.rows,sheet=workbook.addWorksheet(entry.name,{views:[{state:'frozen',ySplit:1}]})
   sheet.addRows(rows.map(row=>row.map(value=>value??null)))
   sheet.columns=rows[0].map(header=>({width:Math.min(28,Math.max(14,String(header).length*2+2))}))
   sheet.autoFilter={from:{row:1,column:1},to:{row:1,column:rows[0].length}}
   sheet.getRow(1).eachCell(cell=>{cell.font={bold:true,color:{argb:'FFFFFFFF'}};cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF2468E8'}}})
+  }
   const bytes=await workbook.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),anchor=document.createElement('a')
   anchor.href=url;anchor.download=name+'.xlsx';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }

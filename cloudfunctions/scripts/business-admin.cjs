@@ -40,7 +40,7 @@ async function main(){
  }
  if(process.argv.includes('--login')){
   const s=load(),session=await call('auth','login',[s.username,protect(s.protectedPassword,true)])
-  if(!session.roles?.includes('administrator')||session.uid!==s.uid||!session.accessToken||!session.refreshToken)throw Object.assign(new Error(),{code:'ADMIN_LOGIN_IDENTITY_REJECTED'})
+  if(!session.roles?.some(role=>['administrator','super_administrator'].includes(role))||session.uid!==s.uid||!session.accessToken||!session.refreshToken)throw Object.assign(new Error(),{code:'ADMIN_LOGIN_IDENTITY_REJECTED'})
   fs.writeFileSync(sessionFile,JSON.stringify({envId,username:s.username,protectedSession:protect(JSON.stringify(session))},null,2)+'\n')
   console.log(JSON.stringify({loginPassed:true,username:s.username,roles:session.roles,student:session.student!==null}));return
  }

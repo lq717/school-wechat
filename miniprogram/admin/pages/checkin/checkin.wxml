@@ -16,7 +16,7 @@
       <view class="admin-caption">也可输入预约码核验</view>
       <t-input
         value="{{credential}}"
-        placeholder="请输入完整预约码"
+        placeholder="请输入10位预约短码"
         disabled="{{busy}}"
         bind:change="input"
         clearable

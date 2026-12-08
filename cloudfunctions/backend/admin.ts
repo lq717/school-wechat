@@ -191,7 +191,15 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
         })
         case 'getBookingPage':return read(pool,c=>bookingPage(c,args[0]))
         case 'findCredential':return read(pool,async c=>{
-          const row=(await c.query('SELECT * FROM fitness.bookings WHERE credential_hash=$1',[hash(text(args[0],256))])).rows[0]
+          const value=text(args[0],256).trim()
+          // A short reference is usable only by authenticated check-in staff.
+          // Never choose an arbitrary booking if two UUID prefixes collide.
+          const rows=(await c.query(/^[0-9a-f]{10}$/i.test(value)
+            ? "SELECT * FROM fitness.bookings WHERE left(replace(id::text,'-',''),10)=$1 LIMIT 2"
+            : 'SELECT * FROM fitness.bookings WHERE credential_hash=$1',
+            [/^[0-9a-f]{10}$/i.test(value)?value.toLowerCase():hash(value)])).rows
+          if(rows.length>1)throw new BusinessError('INVALID_ARGUMENT','预约短码重复，请扫描二维码核验')
+          const row=rows[0]
           if(!row)throw new BusinessError('NOT_FOUND','预约码无效或已更新')
           return adminBooking(c,row,decrypt)
         })

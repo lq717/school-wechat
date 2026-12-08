@@ -32,7 +32,7 @@ async function send<T>(name: string, action: string, args: unknown[], token: str
     if (localUrl) {
       if (!['auth','appointment','checkin','fitness','admin'].includes(name)) throw new Error('未知本地接口')
       result = await new Promise<unknown>((resolve,reject)=>wx.request({
-        url: (name==='fitness'&&['getMyAnalysis','getMyAdvice'].includes(action)?backendConfig.localAnalysisPreviewUrl:localUrl)+'/'+name, method: 'POST', data,
+        url: (name==='fitness'&&['getMyAnalysis','getMyAdvice','getAdviceStatus'].includes(action)?backendConfig.localAnalysisPreviewUrl:localUrl)+'/'+name, method: 'POST', data,
         header: {'content-type':'application/json'}, timeout: 30000,
         success(response) { if(response.statusCode===200) resolve(response.data); else reject(new Error('本地服务响应异常')) },
         fail: reject,

@@ -1,7 +1,7 @@
 import {navigate,routes,syncTabBar} from '../../utils/navigation'
 import {notificationService} from '../../services/notification.service'
 import {loadResource,invalidateResource} from '../../utils/resource'
-import type {Notice} from '../../../shared/notifications'
+import type {Notice} from '../../models/notifications'
 Component({
  data:{loading:false,error:'',routes,messageLoading:false,messageError:'',messages:[] as Notice[],unread:0},
  methods:{

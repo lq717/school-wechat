@@ -1,7 +1,7 @@
 import {archivesService} from '../../services/archives.service'
 import {loadResource,invalidateResource} from '../../utils/resource'
 import {navigate,routes} from '../../utils/navigation'
-import {archiveItemLabels,archiveUnitLabels,archiveStatusLabels,type ArchiveRow} from '../../../shared/archives'
+import {archiveItemLabels,archiveUnitLabels,archiveStatusLabels,type ArchiveRow} from '../../models/archives'
 const display=(row:ArchiveRow)=>({...row,yearLabel:row.academic_year_start+'—'+(Number(row.academic_year_start)+1),dateLabel:String(row.test_date).slice(0,10),scoreLabel:row.total_score===null?'待核分':String(row.total_score)})
 Component({
  data:{loading:true,error:'',id:'',year:'',page:1,total:0,pageSize:20,items:[] as ReturnType<typeof display>[],detail:null as ReturnType<typeof display>|null,metrics:[] as {id:string;name:string;value:string;score:string;status:string}[],showVersions:false,versionPage:1,versionTotal:0,versions:[] as ReturnType<typeof display>[]},
