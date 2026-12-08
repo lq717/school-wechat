@@ -1,9 +1,14 @@
+import {assertExemptWindow,exemptWindow} from './exempt-window'
+import {archiveBatch} from './archives'
+import {emitSystemNotice,studentReceivers} from './system-events'
+import {detectHealthAlerts} from './health-alerts'
+import {requireCollege} from './access'
 import { randomUUID } from 'node:crypto'
 import cloudbase from '@cloudbase/node-sdk'
 import { BusinessError } from '../core/errors'
 import { read, transaction, dbNow, millis, type SqlPool, type SqlClient, type Row } from './sql'
 import { object, text, uuid, integer, bad, shanghaiDay } from './validation'
-import { administrator, studentId, type Actor } from './models'
+import { studentId, type Actor } from './models'
 import {
   exemptGrade,
   exemptScore,
@@ -160,10 +165,12 @@ async function roundsFor(c: SqlClient, person: string): Promise<ExemptRoundOptio
   for (const row of rounds) {
     // 只允许申请当前学年的轮次：避免提前申请下学年、或回补往年批次。
     if (Number(row.academic_year_start) !== start) continue
+    const window=await exemptWindow(c,String(row.id))
     const grade = gradeAt(Number(row.academic_year_start), enrollYear)
     if (!sequenceAllowed(grade, Number(row.sequence))) continue
     const existing = applied.get(String(row.id))
     result.push({
+      windowOpen:window.available,windowText:new Date(String(window.opens)).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 至 '+new Date(String(window.closes)).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}),
       roundId: String(row.id), roundName: String(row.name),
       academicYear: academicYearText(Number(row.academic_year_start)),
       sequence: Number(row.sequence) === 2 ? 2 : 1, grade,
@@ -192,6 +199,7 @@ async function submit(c: SqlClient, actor: Actor, input: unknown): Promise<strin
   }
   const round = (await c.query('SELECT * FROM fitness.test_rounds WHERE id=$1', [roundId])).rows[0]
   if (!round) throw new BusinessError('NOT_FOUND', '体测轮次不存在')
+  await assertExemptWindow(c,roundId)
 
   const start = await currentAcademicYearStart(c)
   if (Number(round.academic_year_start) !== start) {
@@ -228,6 +236,7 @@ async function submit(c: SqlClient, actor: Actor, input: unknown): Promise<strin
   await c.query(
     'INSERT INTO fitness.exempt_events(id,application_id,actor_id,action,details) VALUES($1,$2,$3,$4,$5)',
     [randomUUID(), id, actor.accountId, 'submit', JSON.stringify({ roundId, attachments: files.length })])
+  await detectHealthAlerts(c,actor.accountId,person)
   return id
 }
 
@@ -312,18 +321,22 @@ async function applyExemptReport(c: SqlClient, actor: Actor, application: Row): 
       "INSERT INTO fitness.booking_events(id,booking_id,actor_id,action,from_session_id,to_session_id,details) VALUES($1,$2,$3,'cancel',$4,$4,$5)",
       [randomUUID(), booking.id, actor.accountId, booking.session_id, JSON.stringify({reason:'approved_exemption',applicationId:application.id})])
   }
+  await archiveBatch(c,String(batch.id),actor.accountId)
 }
 
 async function review(c: SqlClient, actor: Actor, input: unknown): Promise<string> {
+  const college=requireCollege(actor)
   const value = object(input)
   const id = uuid(value.id), version = integer(value.version, 1)
   if (typeof value.approve !== 'boolean') bad()
   const reason = text(value.reason, 500)
   if (reason.length < 2) bad('请填写审核结论说明')
+  if(!(await c.query('SELECT s.id FROM fitness.students s JOIN fitness.exempt_applications e ON e.student_id=s.id WHERE e.id=$1 AND s.college=$2 FOR UPDATE OF s',[id,college])).rows.length)throw new BusinessError('NOT_FOUND','免测申请不存在或不属于本院')
   const row = (await c.query('SELECT * FROM fitness.exempt_applications WHERE id=$1 FOR UPDATE', [id])).rows[0]
   if (!row) throw new BusinessError('NOT_FOUND', '免测申请不存在')
   if (Number(row.version) !== version) throw new BusinessError('VERSION_CONFLICT', '申请已更新，请刷新')
   if (row.status !== 'pending') throw new BusinessError('EXEMPT_STATE_CONFLICT', '该申请已处理')
+  await assertExemptWindow(c,String(row.round_id),true)
   if (value.approve) await applyExemptReport(c, actor, row)
   const status = value.approve ? 'approved' : 'rejected'
   await c.query(
@@ -333,10 +346,11 @@ async function review(c: SqlClient, actor: Actor, input: unknown): Promise<strin
   await c.query(
     'INSERT INTO fitness.exempt_events(id,application_id,actor_id,action,details) VALUES($1,$2,$3,$4,$5)',
     [randomUUID(), id, actor.accountId, value.approve ? 'approve' : 'reject', JSON.stringify({ reason })])
+  await emitSystemNotice(c,{actorId:actor.accountId,key:'review:'+id+':'+(version+1),kind:'review',title:'免测申请审核结果',body:'您的免测申请已'+(value.approve?'通过':'驳回')+'。审核说明：'+reason,destination:{page:'exemption',studentId:String(row.student_id)},recipientSql:studentReceivers,values:[row.student_id]})
   return id
 }
 
-async function listPage(c: SqlClient, args: unknown[]): Promise<ExemptPage> {
+async function listPage(c: SqlClient, args: unknown[],college:string): Promise<ExemptPage> {
   const q = object(args[0])
   const page = integer(q.page, 1, 100000), pageSize = integer(q.pageSize, 1, 100)
   const status = q.status === undefined || q.status === 'all' ? null : text(q.status, 20)
@@ -344,17 +358,17 @@ async function listPage(c: SqlClient, args: unknown[]): Promise<ExemptPage> {
   const search = typeof q.search === 'string' ? q.search.trim().slice(0, 100) : ''
   const filter = " FROM fitness.exempt_applications e JOIN fitness.students s ON s.id=e.student_id" +
     ' JOIN fitness.test_rounds r ON r.id=e.round_id LEFT JOIN fitness.accounts a ON a.id=e.reviewer_id' +
-    " WHERE ($1::text IS NULL OR e.status=$1)" +
+    " WHERE s.college=$3 AND ($1::text IS NULL OR e.status=$1)" +
     " AND ($2='' OR position(lower($2) in lower(s.student_no||' '||s.name||' '||s.college))>0)"
-  const total = Number((await c.query('SELECT count(*) AS n' + filter, [status, search])).rows[0].n)
+  const total = Number((await c.query('SELECT count(*) AS n' + filter, [status, search,college])).rows[0].n)
   const rows = (await c.query(
     'SELECT e.*,s.student_no,s.name AS student_name,s.college,s.class_name,' +
     'r.name AS round_name,r.academic_year_start AS round_year,a.subject AS reviewer_name' +
-    filter + ' ORDER BY e.created_at DESC,e.id LIMIT $3 OFFSET $4',
-    [status, search, pageSize, (page - 1) * pageSize])).rows
+    filter + ' ORDER BY e.created_at DESC,e.id LIMIT $4 OFFSET $5',
+    [status, search,college, pageSize, (page - 1) * pageSize])).rows
   const attachments = await attachmentsBy(c, rows.map(row => String(row.id)))
   const pendingTotal = Number((await c.query(
-    "SELECT count(*) AS n FROM fitness.exempt_applications WHERE status='pending'")).rows[0].n)
+    "SELECT count(*) AS n FROM fitness.exempt_applications e JOIN fitness.students s ON s.id=e.student_id WHERE e.status='pending' AND s.college=$1",[college])).rows[0].n)
   return {
     items: rows.map(row => toApplication(row, attachments.get(String(row.id)) ?? [])),
     total, page, pageSize, pendingTotal,
@@ -368,10 +382,10 @@ async function listMine(c: SqlClient, person: string): Promise<ExemptApplication
   return rows.map(row => toApplication(row, attachments.get(String(row.id)) ?? []))
 }
 
-async function detail(c: SqlClient, id: string, person: string | null): Promise<ExemptApplication> {
+async function detail(c: SqlClient, id: string, person: string | null,college?:string): Promise<ExemptApplication> {
   const conditions = person ? ' WHERE e.id=$1 AND e.student_id=$2' : ' WHERE e.id=$1'
   const values = person ? [id, person] : [id]
-  const row = (await c.query(exemptSelect + conditions, values)).rows[0]
+  const row = (await c.query(exemptSelect + conditions+(college?' AND s.college=$'+(values.length+1):''), college?[...values,college]:values)).rows[0]
   if (!row) throw new BusinessError('NOT_FOUND', '免测申请不存在')
   return toApplication(row, await attachmentsOf(c, id))
 }
@@ -416,13 +430,13 @@ export function createExemptions(pool: SqlPool) {
         case 'getMyExemptions':
           return read(pool, c => listMine(c, studentId(actor)))
         case 'getExemptionPage':
-          administrator(actor)
-          return read(pool, c => listPage(c, args))
+          requireCollege(actor)
+          return read(pool, c => listPage(c, args,requireCollege(actor)))
         case 'getExemptionDetail': {
-          administrator(actor)
+          requireCollege(actor)
           const id = uuid(args[0])
           const result = await read(pool, async c => {
-            const application = await detail(c, id, null)
+            const application = await detail(c, id, null,requireCollege(actor))
             return { application, fileIds: (await attachmentsOf(c, id)).map(a => a.fileId) }
           })
           const urls = await signUrls(result.fileIds)
@@ -436,10 +450,10 @@ export function createExemptions(pool: SqlPool) {
           }
         }
         case 'reviewExemption':
-          administrator(actor)
+          requireCollege(actor)
           return transaction(pool, async c => {
             const id = await review(c, actor, args[0])
-            return detail(c, id, null)
+            return detail(c, id, null,requireCollege(actor))
           })
         default:
           bad('未知免测操作')

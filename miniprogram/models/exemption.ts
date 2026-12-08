@@ -7,6 +7,8 @@ export type ExemptReasonCode = 'injury' | 'disability' | 'physiological' | 'othe
 export type ExemptStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
 
 export interface ExemptRoundOption {
+  windowOpen?:boolean
+  windowText?:string
   roundId: string
   roundName: string
   academicYear: string

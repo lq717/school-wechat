@@ -19,6 +19,8 @@ export const exemptStatusLabels: Record<ExemptStatus, string> = {
 
 /** 学生端可申请的轮次；grade 为「该轮次所属学年时」的年级，由在校年级反推。 */
 export interface ExemptRoundOption {
+  windowOpen?:boolean
+  windowText?:string
   roundId: string
   roundName: string
   academicYear: string

@@ -82,6 +82,7 @@ export interface MyAnalysis {
 
 /** 短板 / 待提升项。对应 agent3 的「短板清单」「待提升项」 */
 export interface ShortItem {
+  reason?: string
   /** 项目名 */
   item: string
   /** 实测成绩 */
@@ -134,6 +135,7 @@ export interface PlanDay {
 }
 
 export interface MyAdvice {
+  summary?: string
   /** 无法评定时先补测，不视为全部达标。 */
   status?: 'ready' | 'incomplete' | 'exempt'
 
@@ -153,6 +155,36 @@ export interface MyAdvice {
 
 /** Service 契约 */
 export interface AnalysisService {
+  getAdviceStatus(reportId: string): Promise<AdviceEnvelope>
   getMyAnalysis(reportId: string): Promise<MyAnalysis | null>
   getMyAdvice(reportId: string): Promise<MyAdvice | null>
+  getMyComparison(reportId: string, scope: 'grade' | 'class', historyPage?: number): Promise<PeerComparison>
+}
+
+export interface PeerComparison {
+  date: string
+  grade: string
+  history: HistoryPoint[]
+  historyPage: number
+  historyTotal: number
+  itemTrends: ItemTrend[]
+  scope: 'grade' | 'class'
+  label: string
+  sampleSize: number
+  minimumSample: number
+  average: number | null
+  mine: number | null
+  note: string
+  items: {code:string;name:string;mine:number|null;average:number|null;sampleSize:number}[]
+  grades: {name:string;count:number}[]
+}
+
+export interface AdviceEnvelope {
+  planId?: string
+  status: 'disabled' | 'waiting' | 'queued' | 'generating' | 'ready' | 'failed' | 'stale' | 'incomplete' | 'exempt'
+  expectedAt: string | null
+  generatedAt: string | null
+  reportDate: string
+  academicYear: string
+  advice: MyAdvice | null
 }

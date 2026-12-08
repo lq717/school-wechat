@@ -1,5 +1,4 @@
 import {teacherQueryService} from '../../services/query.service'
-import {teacherExemptService} from '../../services/exempt.service'
 import type { AdminSession } from '../../models'
 import { stateText, retire } from '../../view'
 import { invalidateResource } from '../../../utils/resource'
@@ -30,8 +29,7 @@ Component({
         // 角标失败不影响工作台主体，降级为 0。
         const [result, pending] = await Promise.all([
           teacherQueryService.workbench(this.data.page),
-          teacherExemptService.page({page:1,pageSize:1,status:'pending'})
-            .then(value => value.pendingTotal).catch(() => 0),
+          Promise.resolve(0),
         ])
         this.setData({
           loading: false, refreshing: false, refreshError: '', loaded: true, today: result.day,

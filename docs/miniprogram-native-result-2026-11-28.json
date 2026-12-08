@@ -1,0 +1,30 @@
+{
+  "native": true,
+  "cloudEnv": "sports-project-dev-d0c0vbf2ec085",
+  "testedAt": "2026-11-28T12:12:52.900Z",
+  "checks": [
+    "real_wx_cloud_student_password_login",
+    "real_wx_cloud_checked_in_booking_and_results",
+    "home_page_real_services_loaded"
+  ],
+  "appId": "wx10df80d6d2eb526a",
+  "SDKVersion": "3.18.0",
+  "business": {
+    "bookingsPassed": true,
+    "reportsPassed": true,
+    "bookingCount": 1,
+    "checkedIn": true,
+    "reportCount": 1,
+    "numericScore": true
+  },
+  "pagePath": "pages/index/index",
+  "passed": true,
+  "homePage": {
+    "pagePath": "pages/index/index",
+    "loading": false,
+    "hasError": false,
+    "studentLoaded": true,
+    "bookingCheckedIn": true,
+    "reportLoaded": true
+  }
+}

@@ -46,3 +46,13 @@
 
 /* 复用全局学生端品牌色；基础切换交互由 TDesign 提供。 */
 t-tabs { --td-tab-item-color: #576779; --td-tab-item-active-color: #168676; --td-tab-track-color: #168676; margin-bottom: 20rpx; }
+
+.head { background: #18584d; align-items: center; }
+.head-total { color: #fff; }
+.head-unit, .head-date { color: #d4e8e1; }
+.head-grade { color: #fff; background: rgba(255,255,255,.16); }
+.scope-card { background: #fff; border-radius: 20rpx; padding: 0 24rpx 24rpx; margin-bottom: 24rpx; }
+.scope-summary { display: flex; justify-content: space-between; align-items: center; font-size: 24rpx; color: #6d817c; }
+.average { font-size: 34rpx; font-weight: 600; color: #18584d; margin-left: 8rpx; }
+.history-pager { display: flex; align-items: center; justify-content: space-between; font-size: 24rpx; color: #6d817c; }
+.card-head { flex-wrap: wrap; gap: 8rpx; }

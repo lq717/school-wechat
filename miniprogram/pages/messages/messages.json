@@ -1,0 +1,10 @@
+{
+ "navigationBarTitleText":"我的消息",
+ "usingComponents":{
+  "page-state":"/components/page-state/page-state",
+  "t-badge":"tdesign-miniprogram/badge/badge",
+  "t-cell":"tdesign-miniprogram/cell/cell",
+  "t-button":"tdesign-miniprogram/button/button",
+  "impersonation-banner":"/components/impersonation-banner/impersonation-banner"
+ }
+}

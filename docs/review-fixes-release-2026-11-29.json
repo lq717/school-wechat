@@ -1,0 +1,106 @@
+{
+  "environmentId": "sports-project-dev-d0c0vbf2ec085",
+  "region": "ap-shanghai",
+  "approved": true,
+  "cloudWritesPerformed": true,
+  "functions": [
+    {
+      "name": "auth",
+      "zipPath": "E:\\Github\\school_pro\\wechat_pro\\cloudfunctions\\dist\\review-fixes-20261129\\auth.zip",
+      "bytes": 63068,
+      "sha256": "7b30711917fedb557fa4e086cf4fa09c4d9959cb00063f7fa788ecc3267e8097"
+    },
+    {
+      "name": "checkin",
+      "zipPath": "E:\\Github\\school_pro\\wechat_pro\\cloudfunctions\\dist\\review-fixes-20261129\\checkin.zip",
+      "bytes": 63065,
+      "sha256": "cb26bb98bc36986db94a885ee26989e1d3496bc19a63ae576ddd615bae0ec183"
+    },
+    {
+      "name": "admin",
+      "zipPath": "E:\\Github\\school_pro\\wechat_pro\\cloudfunctions\\dist\\review-fixes-20261129\\admin.zip",
+      "bytes": 63070,
+      "sha256": "93be2c69ee52786aacf3f49534995974570b04c04196584ab6af58d8150b99fe"
+    }
+  ],
+  "hosting": [
+    {
+      "localPath": "E:\\Github\\school_pro\\wechat_pro\\admin-web\\dist\\index.html",
+      "cloudPath": "index.html",
+      "bytes": 416,
+      "sha256": "72f6787413044b366922fe467ff3c887c819d8b2f2a95e505725d32a9a17b0bf"
+    },
+    {
+      "localPath": "E:\\Github\\school_pro\\wechat_pro\\admin-web\\dist\\assets\\index-CYUtqZKl.js",
+      "cloudPath": "assets/index-CYUtqZKl.js",
+      "bytes": 1067806,
+      "sha256": "04c9260391910f3f2c3c2b4a4432a72d927c8074db259c3a35ae2d16466cdcd5"
+    }
+  ],
+  "unchangedFunctions": [
+    "appointment",
+    "fitness"
+  ],
+  "databaseMigrationRequired": false,
+  "formalDataImport": false,
+  "changeEnvironmentVariables": false,
+  "changeRoles": false,
+  "poolMax": 2,
+  "tls": "verify-full",
+  "dependencyInstall": "existing_cloud_dependencies_reused_after_exact_package_and_lock_match",
+  "miniProgramFiles": [
+    "miniprogram/pages/sessions/sessions.ts",
+    "miniprogram/pages/booking-confirm/booking-confirm.ts",
+    "miniprogram/pages/booking-confirm/booking-confirm.wxml",
+    "miniprogram/utils/booking-view.ts"
+  ],
+  "approval": "用户：更新，继续验证",
+  "deployment": {
+    "auth": {
+      "status": "Active",
+      "requestId": "f5f6901f-167c-4bdf-885a-945b6c41e9cb"
+    },
+    "checkin": {
+      "status": "Active",
+      "requestId": "a4c01e46-d4aa-4d35-9e49-aaa389140cdf"
+    },
+    "admin": {
+      "status": "Active",
+      "requestId": "560a4648-ca57-4b9c-bd64-eba745055bf7"
+    },
+    "hostingOrder": [
+      "assets/index-CYUtqZKl.js",
+      "index.html"
+    ],
+    "configurationReadback": "environment_runtime_memory_timeout_vpc_publicnet_role_logs_unchanged",
+    "rollbackBackup": ".local-tools/review-release-20261129/",
+    "dependencyArchives": [
+      {
+        "functionName": "auth",
+        "lockedDependenciesReused": true,
+        "bytes": 12160854,
+        "sha256": "46a668a392690a72de952a5faaab6ae81ecfc38325eb47c33b13f96a75a0bc4a"
+      },
+      {
+        "functionName": "checkin",
+        "lockedDependenciesReused": true,
+        "bytes": 12160848,
+        "sha256": "02bd5d4f28dd5ef55487d507fb40f96b86c8982d790793f59127c813379e68ce"
+      },
+      {
+        "functionName": "admin",
+        "lockedDependenciesReused": true,
+        "bytes": 12160918,
+        "sha256": "36311c77f380224c32b45b8e86bbbc13fc7c8fc494c4ca1c4c322ee80b1e0d61"
+      }
+    ]
+  },
+  "verification": {
+    "cloudChecksPassed": 29,
+    "testSessionsClosed": 4,
+    "result": "docs/review-release-result-2026-11-29.md",
+    "formalDataImported": false,
+    "miniProgramPreviewBuilt": true,
+    "miniProgramSubmittedForReview": false
+  }
+}

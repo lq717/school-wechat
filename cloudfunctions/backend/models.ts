@@ -3,28 +3,32 @@ import { millis } from './sql'
 import type { AdminStudent, AdminBooking, AdminSession } from '../../miniprogram/admin/models'
 import type { Booking, TestSlot, FitnessReport, TestItem } from '../../miniprogram/models/fitness'
 import { shanghaiDay } from './validation'
-export interface Actor { accountId: string; studentId?: string; roles: string[] }
+import { isSchool, type AccessContext } from '../../shared/access'
+export interface Actor { accountId: string; studentId?: string; roles: string[]; access?: AccessContext }
+export function systemAdministrator(actor:Actor){if(!actor.roles.includes('super_administrator'))throw new BusinessError('FORBIDDEN','需要系统管理员权限')}
 export function administrator(actor: Actor) {
-  if (!actor.roles.includes('administrator')) throw new BusinessError('FORBIDDEN','需要管理员权限')
+  if (!isSchool(actor.roles)) throw new BusinessError('FORBIDDEN','需要学校管理员权限')
 }
 export function checkinStaff(actor: Actor) {
-  if (!actor.roles.some(r=>['administrator','checkin_staff'].includes(r))) throw new BusinessError('FORBIDDEN','需要签到权限')
+  if (!isSchool(actor.roles) && (actor.roles.includes('college_administrator') || !actor.roles.includes('checkin_staff'))) throw new BusinessError('FORBIDDEN','需要签到权限')
 }
 export function studentId(actor: Actor) {
+  if(actor.access?.level==='college')throw new BusinessError('FORBIDDEN','学院账号不能使用学生个人数据入口')
   if (!actor.studentId) throw new BusinessError('STUDENT_NOT_BOUND','请联系管理员核实学生账号')
   return actor.studentId
 }
 import { BusinessError } from '../core/errors'
 export function student(row: Row): AdminStudent {
-  return {id:String(row.id),studentNo:String(row.student_no),name:String(row.name),college:String(row.college),
+  return {major:String(row.major||''),id:String(row.id),studentNo:String(row.student_no),name:String(row.name),college:String(row.college),
     className:String(row.class_name),sex:row.sex as AdminStudent['sex'],collegeYear:Number(row.college_year) as AdminStudent['collegeYear']}
 }
 const clockTime = (value: unknown) => new Date(millis(value)+8*3600000).toISOString().slice(11,16)
 const dateKey = (value: unknown) => shanghaiDay(millis(value))
 const states: Record<string,string> = {reserved:'已预约',checked_in:'已签到',cancelled:'已取消',absent:'未到场',withdrawn:'已放弃'}
-export const sessionSelect = "SELECT s.*,r.name AS round_name,a.occupied_count,a.checked_in_count,a.remaining FROM fitness.sessions s JOIN fitness.test_rounds r ON r.id=s.round_id JOIN fitness.session_attendance a ON a.session_id=s.id"
+export const sessionSelect = "SELECT s.*,ARRAY(SELECT college_id FROM fitness.session_colleges sc WHERE sc.session_id=s.id ORDER BY college_id) AS college_ids,r.name AS round_name,a.occupied_count,a.checked_in_count,a.remaining FROM fitness.sessions s JOIN fitness.test_rounds r ON r.id=s.round_id JOIN fitness.session_attendance a ON a.session_id=s.id"
 export function adminSession(row: Row): AdminSession {
   return {id:String(row.id),roundId:String(row.round_id),version:Number(row.version),title:String(row.title),date:dateKey(row.start_at),
+    collegeIds:row.college_ids as string[],collegeYears:row.college_years as number[],bookingOpenAt:row.booking_open_at?new Date(millis(row.booking_open_at)+8*3600000).toISOString().slice(0,16):null,
     startTime:clockTime(row.start_at),endTime:clockTime(row.end_at),location:String(row.location),
     capacity:Number(row.capacity),state:row.state as AdminSession['state'],
     cancelUntil:new Date(millis(row.cancel_until)+8*3600000).toISOString().slice(0,16),
@@ -33,13 +37,14 @@ export function adminSession(row: Row): AdminSession {
     booked:Number(row.occupied_count),checkedIn:Number(row.checked_in_count),entered:0,completed:0}
 }
 export function slot(row: Row, now: number): TestSlot {
-  const status = row.state === 'closed' || now >= millis(row.booking_deadline) ? 'closed' :
+  const notOpen=!!row.booking_open_at&&now<millis(row.booking_open_at)
+  const status = notOpen || row.state === 'closed' || now >= millis(row.booking_deadline) ? 'closed' :
     row.state === 'paused' ? 'paused' : Number(row.remaining)<=0 ? 'full' : 'open'
   return {id:String(row.id),roundId:String(row.round_id),date:dateKey(row.start_at),
     time:clockTime(row.start_at)+'—'+clockTime(row.end_at),location:String(row.location),
     startAt:new Date(millis(row.start_at)).toISOString(),endAt:new Date(millis(row.end_at)).toISOString(),
     cancelUntil:new Date(millis(row.cancel_until)).toISOString(),remaining:Number(row.remaining),
-    capacity:Number(row.capacity),status,statusText:{closed:'预约已截止',paused:'暂停预约',full:'已约满',open:'可预约'}[status],
+    capacity:Number(row.capacity),status,statusText:notOpen?'预约尚未开放':{closed:'预约已截止',paused:'暂停预约',full:'已约满',open:'可预约'}[status],
     bookingDeadline:new Date(millis(row.booking_deadline)).toISOString(),checkInDeadline:new Date(millis(row.end_at)).toISOString()}
 }
 export const bookingSelect = 'SELECT b.*,s.start_at,s.end_at,s.cancel_until,s.location,r.name AS round_name FROM fitness.bookings b JOIN fitness.sessions s ON s.id=b.session_id JOIN fitness.test_rounds r ON r.id=b.round_id'

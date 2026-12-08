@@ -56,7 +56,7 @@ export async function reviseReport(c:SqlClient,actorId:string,input:unknown){
   await c.query('INSERT INTO fitness.report_revisions(id,report_id,actor_id,reason,before_report,after_report) VALUES($1,$2,$3,$4,$5,$6)',
     [randomUUID(),id,actorId,reason,JSON.stringify(before),JSON.stringify(after)])
   await c.query('UPDATE fitness.result_batches SET version=version+1,updated_at=clock_timestamp() WHERE id=$1',[initial.batch_id])
-  return getBatch(c,String(initial.batch_id))
+  return getBatch(c,String(initial.batch_id),q.responseScope==='report'?id:undefined)
 }
 
 export async function getReportRevisions(c:SqlClient,id:string):Promise<ReportRevision[]>{

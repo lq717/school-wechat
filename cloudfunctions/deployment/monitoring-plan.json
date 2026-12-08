@@ -1,0 +1,400 @@
+{
+  "environmentId": "sports-project-dev-d0c0vbf2ec085",
+  "region": "ap-shanghai",
+  "notificationTemplateId": "notice-w695cox4",
+  "notificationApproved": true,
+  "concurrencyGate": "pending-platform-support",
+  "poolMax": 2,
+  "definitions": [
+    {
+      "name": "LSNU-PG-warning",
+      "namespace": "POSTGRESQL",
+      "rules": [
+        {
+          "MetricName": "Connections",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "40",
+          "ContinuePeriod": 5,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Cpu",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "80",
+          "ContinuePeriod": 5,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "MemoryRate",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "85",
+          "ContinuePeriod": 5,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "StorageRate",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "80",
+          "ContinuePeriod": 5,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "LongWaiting",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        }
+      ],
+      "dimensions": [
+        {
+          "Region": "sh",
+          "Dimensions": "{\"uid\":438266,\"resourceId\":\"postgres-3wcf5w26\"}"
+        }
+      ]
+    },
+    {
+      "name": "LSNU-PG-critical",
+      "namespace": "POSTGRESQL",
+      "rules": [
+        {
+          "MetricName": "Connections",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "60",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Cpu",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "95",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "MemoryRate",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "95",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "StorageRate",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "90",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        }
+      ],
+      "dimensions": [
+        {
+          "Region": "sh",
+          "Dimensions": "{\"uid\":438266,\"resourceId\":\"postgres-3wcf5w26\"}"
+        }
+      ]
+    },
+    {
+      "name": "LSNU-SCF-auth",
+      "namespace": "SCF",
+      "rules": [
+        {
+          "MetricName": "Error",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Throttle",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http433",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http434",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Duration",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "24000",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        }
+      ],
+      "dimensions": [
+        {
+          "Region": "sh",
+          "Dimensions": "{\"appid\":1318275899,\"function_name\":\"auth\",\"namespace\":\"sports-project-dev-d0c0vbf2ec085\",\"version\":\"$LATEST\"}"
+        }
+      ]
+    },
+    {
+      "name": "LSNU-SCF-appointment",
+      "namespace": "SCF",
+      "rules": [
+        {
+          "MetricName": "Error",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Throttle",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http433",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http434",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Duration",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "24000",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        }
+      ],
+      "dimensions": [
+        {
+          "Region": "sh",
+          "Dimensions": "{\"appid\":1318275899,\"function_name\":\"appointment\",\"namespace\":\"sports-project-dev-d0c0vbf2ec085\",\"version\":\"$LATEST\"}"
+        }
+      ]
+    },
+    {
+      "name": "LSNU-SCF-checkin",
+      "namespace": "SCF",
+      "rules": [
+        {
+          "MetricName": "Error",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Throttle",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http433",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http434",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Duration",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "24000",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        }
+      ],
+      "dimensions": [
+        {
+          "Region": "sh",
+          "Dimensions": "{\"appid\":1318275899,\"function_name\":\"checkin\",\"namespace\":\"sports-project-dev-d0c0vbf2ec085\",\"version\":\"$LATEST\"}"
+        }
+      ]
+    },
+    {
+      "name": "LSNU-SCF-fitness",
+      "namespace": "SCF",
+      "rules": [
+        {
+          "MetricName": "Error",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Throttle",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http433",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http434",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Duration",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "24000",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        }
+      ],
+      "dimensions": [
+        {
+          "Region": "sh",
+          "Dimensions": "{\"appid\":1318275899,\"function_name\":\"fitness\",\"namespace\":\"sports-project-dev-d0c0vbf2ec085\",\"version\":\"$LATEST\"}"
+        }
+      ]
+    },
+    {
+      "name": "LSNU-SCF-admin",
+      "namespace": "SCF",
+      "rules": [
+        {
+          "MetricName": "Error",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Throttle",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http433",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Http434",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "1",
+          "ContinuePeriod": 1,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        },
+        {
+          "MetricName": "Duration",
+          "Period": 60,
+          "Operator": "ge",
+          "Value": "96000",
+          "ContinuePeriod": 2,
+          "NoticeFrequency": 3600,
+          "IsPowerNotice": 0
+        }
+      ],
+      "dimensions": [
+        {
+          "Region": "sh",
+          "Dimensions": "{\"appid\":1318275899,\"function_name\":\"admin\",\"namespace\":\"sports-project-dev-d0c0vbf2ec085\",\"version\":\"$LATEST\"}"
+        }
+      ]
+    }
+  ]
+}

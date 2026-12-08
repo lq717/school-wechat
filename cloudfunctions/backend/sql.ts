@@ -1,7 +1,9 @@
+import {emitSystemNotice,studentReceivers} from './system-events'
 import { BusinessError } from '../core/errors'
 import type { BookingStore, BookingTransaction, IdempotentResult } from '../core/ports'
 import type { BookingRecord } from '../../shared/booking'
 import { hash } from './crypto'
+import {sessionEligibility} from './colleges'
 export type Row = Record<string, unknown>
 export interface SqlResult { rows: Row[]; rowCount: number | null }
 export interface SqlClient {
@@ -69,6 +71,9 @@ export function createPgBookingStore(pool: SqlPool, cipher: { seal(value:string)
       },
       lockStudent: id => lockStudent(client,id),
       lockSessions: ids => lockSessions(client,ids),
+      async assertEligible(studentId,sessionId){
+        if(!(await client.query('SELECT s.id FROM fitness.sessions s WHERE s.id=$2 AND '+sessionEligibility('$1'),[studentId,sessionId])).rows.length)throw new BusinessError('FORBIDDEN','该场次不面向你的学院或年级开放')
+      },
       now: () => dbNow(client),
       async getRequest(key) {
         const [accountId,action,requestId] = JSON.parse(key) as string[]
@@ -90,6 +95,7 @@ export function createPgBookingStore(pool: SqlPool, cipher: { seal(value:string)
         const row = (await client.query('SELECT * FROM fitness.sessions WHERE id=$1',[id])).rows[0]
         return row ? {id:String(row.id),roundId:String(row.round_id),startAt:millis(row.start_at),endAt:millis(row.end_at),
           bookingDeadline:millis(row.booking_deadline),cancelUntil:millis(row.cancel_until),
+          ...(row.booking_open_at?{bookingOpenAt:millis(row.booking_open_at)}:{}),
           capacity:Number(row.capacity),state:row.state as 'open'|'paused'|'closed'} : null
       },
       async getBooking(id, forUpdate = false) {
@@ -118,6 +124,8 @@ export function createPgBookingStore(pool: SqlPool, cipher: { seal(value:string)
       async appendEvent(e) {
         await client.query('INSERT INTO fitness.booking_events(id,booking_id,actor_id,action,from_session_id,to_session_id,occurred_at) VALUES($1,$2,$3,$4,$5,$6,$7)',
           [e.id,e.bookingId,e.actorId,e.action,e.fromSessionId,e.toSessionId,new Date(e.occurredAt)])
+        const b=(await client.query('SELECT student_id FROM fitness.bookings WHERE id=$1',[e.bookingId])).rows[0]
+        if(b)await emitSystemNotice(client,{actorId:e.actorId,key:'booking-event:'+e.id,kind:'booking',title:({create:'体测预约成功',reschedule:'体测预约已改约',cancel:'体测预约已取消',withdraw:'体测预约状态已更新',absent:'原预约已逾期'})[e.action],body:'您的体测预约状态已更新，请在预约记录中查看最新安排。',destination:{page:'bookings',bookingId:e.bookingId,studentId:String(b.student_id)},recipientSql:studentReceivers,values:[b.student_id]})
       },
     }
     return work(tx)

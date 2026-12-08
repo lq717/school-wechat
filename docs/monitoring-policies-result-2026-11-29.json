@@ -1,0 +1,118 @@
+{
+  "environmentId": "sports-project-dev-d0c0vbf2ec085",
+  "notificationTemplateId": "notice-w695cox4",
+  "notificationRecipientsConfirmed": true,
+  "policies": [
+    {
+      "name": "LSNU-PG-warning",
+      "namespace": "POSTGRESQL",
+      "OriginId": "16606571",
+      "PolicyId": "policy-oa84f44o",
+      "RequestId": "8aa8cc71-1f9a-44fd-8b92-d43018bfc176",
+      "bindingVerified": true
+    },
+    {
+      "name": "LSNU-SCF-auth",
+      "namespace": "SCF",
+      "OriginId": "16606575",
+      "PolicyId": "policy-5x3wtwtb",
+      "RequestId": "99d5dbd7-bb6f-47a8-aa04-eb7a20cb5d6c",
+      "bindingVerified": true
+    },
+    {
+      "name": "LSNU-PG-critical",
+      "namespace": "POSTGRESQL",
+      "OriginId": "16606587",
+      "PolicyId": "policy-w6mi3zux",
+      "RequestId": "7ba64183-0518-4442-9218-a2ab54caf397",
+      "bindingVerified": true,
+      "bindingRequestId": "87ec75de-2cff-4796-b16b-808243bb7139",
+      "readbackRequestId": "9b84eb59-83a8-4d6c-b5d2-f0c4e48a71f7"
+    },
+    {
+      "name": "LSNU-SCF-appointment",
+      "namespace": "SCF",
+      "OriginId": "16606588",
+      "PolicyId": "policy-uyx3t0y9",
+      "RequestId": "c0c85637-f278-4eb4-aeff-3d8515344f91",
+      "bindingVerified": true,
+      "bindingRequestId": "c09d0063-667b-40b1-99b2-ddc550df905d",
+      "readbackRequestId": "d2d07a22-3cec-403c-949e-b5c76bab16ab"
+    },
+    {
+      "name": "LSNU-SCF-checkin",
+      "namespace": "SCF",
+      "OriginId": "16606590",
+      "PolicyId": "policy-76caviqz",
+      "RequestId": "60eb4022-66f0-49ca-8af8-090c21a640a1",
+      "bindingVerified": true,
+      "bindingRequestId": "887c8084-23d7-4317-8bc4-4b7905ee8b03",
+      "readbackRequestId": "8d715a3c-cb97-457b-97d8-1eb5a9fa3702"
+    },
+    {
+      "name": "LSNU-SCF-fitness",
+      "namespace": "SCF",
+      "OriginId": "16606595",
+      "PolicyId": "policy-9zd122ig",
+      "RequestId": "9fba3d3b-3fe8-4e9f-9c2e-df01d500524d",
+      "bindingVerified": true,
+      "bindingRequestId": "99ea7616-8a1f-4e9d-ab74-f02b8c9e9370",
+      "readbackRequestId": "31db55d5-b1b9-4c32-8124-03e014eee2fb"
+    },
+    {
+      "name": "LSNU-SCF-admin",
+      "namespace": "SCF",
+      "OriginId": "16606601",
+      "PolicyId": "policy-jz1048d9",
+      "RequestId": "4a909997-d67f-4fb8-bed4-1413684c7222",
+      "bindingVerified": true,
+      "bindingRequestId": "dbb12199-528f-489f-aaf3-9efa49058695",
+      "readbackRequestId": "7061b673-b2fa-498b-ae2d-ca85a4749d6c"
+    }
+  ],
+  "concurrency": {
+    "configured": false,
+    "code": "FailedOperation.UpdateFunctionConfiguration",
+    "requestId": "f59559bf-8615-48af-8425-75fba4474383",
+    "finalReservedMemory": {
+      "auth": null,
+      "appointment": null,
+      "checkin": null,
+      "fitness": null,
+      "admin": null
+    }
+  },
+  "logServiceEnabled": true,
+  "notificationDeliveryTested": false,
+  "metricPolicyCount": 7,
+  "allMetricPoliciesEnabled": true,
+  "logRetentionDays": 7,
+  "functionLogBindingsVerified": [
+    "auth",
+    "appointment",
+    "checkin",
+    "fitness",
+    "admin"
+  ],
+  "applicationLogSampleVerified": true,
+  "applicationLogAlert": {
+    "alarmId": "alarm-4515c11b-367d-4fad-b7c4-42e47b92820f",
+    "enabled": true,
+    "queryVerified": true,
+    "noticeId": "notice-w695cox4"
+  },
+  "notificationTriggerTest": {
+    "policyId": "policy-pvluv7y6",
+    "alarmId": "8484305a-f218-4232-9ddb-e756c3d00365",
+    "triggered": true,
+    "noticeWays": [
+      "SMS",
+      "EMAIL"
+    ],
+    "receiverCount": 1,
+    "shielded": false,
+    "selfcheckDisabled": true,
+    "terminalDeliveryConfirmed": false
+  },
+  "customResourcePointAlertAutomated": false
+}

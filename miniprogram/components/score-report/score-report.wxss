@@ -1,3 +1,9 @@
+.score-layout { display: flex; flex-direction: column; }
+.score-layout > .hero { order: 0; }
+.score-layout > .gap-card { order: 1; }
+.score-layout > .metrics3 { order: 2; }
+.score-layout > .metrics2 { order: 3; }
+.score-layout > .table { order: 4; }
 /* ===== 综合评分卡 ===== */
 /*
  * 评分卡。
@@ -8,15 +14,11 @@
 .hero {
   padding: 32rpx 30rpx;
   margin: 24rpx 24rpx 0;
-  background: linear-gradient(135deg, #1a9c8a 0%, #168676 55%, #12705f 100%);
+  background: #175348;
   color: #fff;
   border-radius: 24rpx;
   box-shadow: 0 8rpx 24rpx rgba(22, 134, 118, 0.18);
 }
-.hero--excellent { background: linear-gradient(135deg, #2ba88f 0%, #168676 55%, #0f6252 100%); }
-.hero--good { background: linear-gradient(135deg, #1a9c8a 0%, #168676 55%, #12705f 100%); }
-.hero--pass { background: linear-gradient(135deg, #2f6f9e 0%, #275f88 55%, #1f4e71 100%); }
-.hero--fail { background: linear-gradient(135deg, #c0554f 0%, #a8443f 60%, #8e3935 100%); }
 
 .hero-top { display: flex; justify-content: space-between; align-items: center; }
 .hero-year { font-size: 26rpx; color: #d6ece5; }
@@ -35,7 +37,7 @@
 .hero-unit { font-size: 24rpx; color: #d6ece5; }
 /* 总分评不出时显示「—」，用正常字号，84rpx 的破折号又细又长很怪 */
 .hero-num--empty { font-size: 56rpx; opacity: .75; }
-.hero-tags { display: flex; align-items: center; gap: 14rpx; margin-top: 2rpx; }
+.hero-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx 14rpx; margin-top: 2rpx; }
 .hero-grade {
   font-size: 22rpx; padding: 5rpx 18rpx; border-radius: 999rpx;
   background: rgba(255,255,255,.24); color: #fff;
@@ -74,8 +76,8 @@
 
 /* ===== 距离下一档 ===== */
 .gap-card {
-  margin: 12rpx 24rpx 0; padding: 26rpx 26rpx 22rpx;
-  background: #fff; border-radius: 20rpx;
+  margin: 20rpx 24rpx 0; padding: 28rpx 26rpx 24rpx;
+  background: #eaf3ef; border-radius: 20rpx;
 }
 .gap-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16rpx; margin-bottom: 20rpx; }
 .gap-text { font-size: 27rpx; font-weight: 600; color: #172b4d; }
@@ -101,11 +103,9 @@
 .m2-peer { font-size: 18rpx; color: #9aa7ab; }
 
 /* ===== 上下文行 ===== */
-.context { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; min-height: 88rpx; padding: 0 32rpx; }
-.context-primary { font-size: 29rpx; font-weight: 600; color: #1c3737; }
 
 /* ===== 明细表格 ===== */
-.table { background: #fff; }
+.table { background: #fff; margin-top: 24rpx; padding-top: 8rpx; border-radius: 20rpx 20rpx 0 0; overflow: hidden; }
 .table-heading,.item { display: flex; align-items: center; gap: 8rpx; margin: 0 24rpx; }
 .table-heading { font-size: 25rpx; color: #65796f; padding: 14rpx 0; border-bottom: 1rpx solid #e7ede9; }
 .item { min-height: 96rpx; padding: 20rpx 0; box-sizing: border-box; border-bottom: 1rpx solid #edf1ee; }

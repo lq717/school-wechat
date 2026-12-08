@@ -15,6 +15,7 @@ import type { DimensionScore } from '../../../models/analysis'
 Component({
   properties: {
     dimensions: { type: Array, value: [] as DimensionScore[] },
+    peerLabel:{type:String,value:'同性别同批次平均'},
   },
   data: {
     ec: { lazyLoad: true },
@@ -90,13 +91,13 @@ Component({
             type: 'radar',
             symbolSize: 4,
             data: [
-              {
+              ...(list.every(d => d.peer !== null) ? [{
                 value: list.map((d) => d.peer),
-                name: '同性别同批次平均',
+                name: this.properties.peerLabel,
                 lineStyle: { color: '#c9d4d2', width: 1.5, type: 'dashed' },
                 itemStyle: { color: '#c9d4d2' },
                 areaStyle: { color: 'rgba(120,134,138,0.07)' },
-              },
+              }] : []),
               {
                 value: list.map((d) => d.mine),
                 name: '我的分数',

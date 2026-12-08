@@ -1,3 +1,6 @@
+import {archiveBatch} from './archives'
+import {emitSystemNotice} from './system-events'
+import {detectHealthAlerts} from './health-alerts'
 import { randomUUID } from 'node:crypto'
 import { BusinessError } from '../core/errors'
 import { parseCsv, csvHeaders } from '../../miniprogram/admin/services/csv'
@@ -8,10 +11,10 @@ import { academicYear, bad, date, object, shanghaiDay, text, uuid, isMeasurement
 import { hash } from './crypto'
 import { dbNow, type SqlClient } from './sql'
 import { report, reportSelect, student } from './models'
-export async function getBatch(c:SqlClient,id:string):Promise<ResultBatch>{
+export async function getBatch(c:SqlClient,id:string,reportId?:string):Promise<ResultBatch>{
   const row=(await c.query('SELECT *,test_date::text AS day FROM fitness.result_batches WHERE id=$1',[id])).rows[0]
   if(!row)throw new BusinessError('NOT_FOUND','成绩批次不存在')
-  const reports=(await c.query(reportSelect+' WHERE f.batch_id=$1 ORDER BY f.student_no_snapshot',[id])).rows
+  const reports=(await c.query(reportSelect+' WHERE f.batch_id=$1'+(reportId?' AND f.id=$2':'')+' ORDER BY f.student_no_snapshot',reportId?[id,reportId]:[id])).rows
   const people=(await c.query('SELECT * FROM fitness.students WHERE id=ANY($1::uuid[])',[reports.map(r=>r.student_id)])).rows
   const items=(await c.query('SELECT * FROM fitness.report_items WHERE report_id=ANY($1::uuid[]) ORDER BY item_code',[reports.map(r=>r.id)])).rows
   const byStudent=new Map(people.map(r=>[r.id,r]))
@@ -33,14 +36,17 @@ function csvTable(value:unknown,headers:string[]){
   return table
 }
 export async function importStudents(c:SqlClient,value:unknown):Promise<number>{
-  const table=csvTable(value,['学号','姓名','性别','年级','学院','班级']),seen=new Set<string>()
+  let parsed:string[][]
+  try{parsed=parseCsv(text(value,1024*1024))}catch{bad('CSV 格式错误')}
+  const hasMajor=parsed[0]?.length===7
+  const table=csvTable(value,['学号','姓名','性别','年级','学院','班级',...(hasMajor?['专业']:[])]),seen=new Set<string>()
   for(const [index,row] of table.slice(1).entries()){
-    if(row.length!==6||row.some(x=>!x||x.length>60)||!/^\d{4,24}$/.test(row[0])||!['男','女'].includes(row[2])||!['1','2','3','4'].includes(row[3]))bad('第'+(index+2)+'行格式错误')
+    if(row.length!==(hasMajor?7:6)||row.slice(0,6).some(x=>!x||x.length>60)||(hasMajor&&row[6].length>100)||!/^\d{4,24}$/.test(row[0])||!['男','女'].includes(row[2])||!['1','2','3','4'].includes(row[3]))bad('第'+(index+2)+'行格式错误')
     if(seen.has(row[0]))throw new BusinessError('CONFLICT','文件内学号重复')
     seen.add(row[0])
   }
-  for(const row of table.slice(1))await c.query('INSERT INTO fitness.students(id,student_no,name,sex,college_year,college,class_name) VALUES($1,$2,$3,$4,$5,$6,$7)',
-    [randomUUID(),row[0],row[1],row[2]==='男'?'male':'female',Number(row[3]),row[4],row[5]])
+  for(const row of table.slice(1))await c.query('INSERT INTO fitness.students(id,student_no,name,sex,college_year,college,class_name,major) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+    [randomUUID(),row[0],row[1],row[2]==='男'?'male':'female',Number(row[3]),row[4],row[5],row[6]||''])
   return table.length-1
 }
 function resultRecord(person:AdminStudent,cells:string[],meta:ImportMeta,now:number):ResultRecord{
@@ -136,5 +142,11 @@ export async function publish(c:SqlClient,actorId:string,id:string,published:boo
     [id,published,actorId])
   await c.query('INSERT INTO fitness.admin_events(id,actor_id,action,target_id) VALUES($1,$2,$3,$4)',
     [randomUUID(),actorId,published?'publish':'unpublish',id])
+  await c.query('INSERT INTO fitness.archive_events(id,batch_id,actor_id,action) VALUES($1,$2,$3,$4)',[randomUUID(),id,actorId,published?'publish':'withdraw'])
+  if(published){
+    await archiveBatch(c,id,actorId)
+    await emitSystemNotice(c,{actorId,key:'results:'+id+':'+(Number(row.version)+1),kind:'results',title:'体测成绩已发布',body:String(row.name)+'成绩已发布，可前往成绩页面查看。',destination:{page:'results'},recipientSql:'SELECT sb.account_id FROM fitness.student_bindings sb JOIN fitness.fitness_reports f ON f.student_id=sb.student_id WHERE sb.revoked_at IS NULL AND f.batch_id=$1',values:[id]})
+    await detectHealthAlerts(c,actorId,undefined,id)
+  }
   return getBatch(c,id)
 }
