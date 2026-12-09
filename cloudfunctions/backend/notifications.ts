@@ -37,11 +37,13 @@ export function createNotifications(pool:SqlPool){return async(actor:Actor,actio
    let ids=[...new Set(q.collegeIds.map(uuid))]
    const target=noticeTarget(q.target)
    if(target.academicYear)academicYear(target.academicYear)
-   if(college){if(audience!=='students'||category!=='arrangement')throw new BusinessError('FORBIDDEN','学院只能向本院学生发送锻炼提醒');const own=(await c.query('SELECT id FROM fitness.colleges WHERE name=$1',[college])).rows[0];if(!own)bad('所属学院未登记');if(ids.some(id=>id!==own.id))throw new BusinessError('FORBIDDEN','不能向其他学院发送通知');ids=[String(own.id)]}
+   if(college){if(audience!=='students'||category!=='arrangement'||target.mode!=='failed')throw new BusinessError('FORBIDDEN','学院只能向本院未达标学生发送锻炼提醒');const own=(await c.query('SELECT id FROM fitness.colleges WHERE name=$1',[college])).rows[0];if(!own)bad('所属学院未登记');if(ids.some(id=>id!==own.id))throw new BusinessError('FORBIDDEN','不能向其他学院发送通知');ids=[String(own.id)]}
    if(ids.length&&(await c.query('SELECT id FROM fitness.colleges WHERE id=ANY($1::uuid[])',[ids])).rows.length!==ids.length)bad('学院不存在')
    if(old)await c.query('UPDATE fitness.notifications SET title=$2,body=$3,category=$4,audience=$5,college_ids=$6,target_filter=$7,version=version+1 WHERE id=$1',[id,title,body,category,audience,ids,JSON.stringify(target)])
    else await c.query('INSERT INTO fitness.notifications(id,title,body,category,audience,college_ids,created_by,origin_college,target_filter) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id,title,body,category,audience,ids,actor.accountId,college,JSON.stringify(target)])
   }else if(action==='publishNotification'&&old){
+   // 修复前保存的学院草稿可能带 all/college_admin，发布时同样要收敛到本院未达标学生。
+   if(college){const pending=noticeTarget(old.target_filter);if(old.audience!=='students'||old.category!=='arrangement'||pending.mode!=='failed')throw new BusinessError('FORBIDDEN','学院只能向本院未达标学生发送锻炼提醒')}
    const recipients=recipientQuery(old,actor.accountId)
    await c.query('INSERT INTO fitness.notification_receipts(notice_id,account_id) SELECT $'+(recipients.values.length+1)+'::uuid,recipient.id FROM ('+recipients.sql+') recipient ON CONFLICT DO NOTHING',[...recipients.values,id])
    await c.query("UPDATE fitness.notifications SET status='published',published_at=clock_timestamp(),version=version+1 WHERE id=$1",[id])
