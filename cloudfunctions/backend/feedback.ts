@@ -17,10 +17,11 @@ export function createFeedback(pool:SqlPool){return async(actor:Actor,action:str
  if(action==='getFeedbackQuota')return read(pool,c=>quota(c,person!))
  const values:unknown[]=mine?[person]:[actor.accountId]
  let filter=mine?' f.student_id=$1':" f.account_id IN (SELECT id FROM fitness.accounts WHERE provider_scope=(SELECT provider_scope FROM fitness.accounts WHERE id=$1))"
- if(!mine&&!isSchool(actor.roles)){values.push(actor.access!.college);filter+=' AND EXISTS(SELECT 1 FROM fitness.students current_student WHERE current_student.id=f.student_id AND current_student.college=$2)'}
+ // 学院范围按提交时的学院快照判定：学生转院后旧反馈仍归属原学院，不随当前名单漂移。
+ if(!mine&&!isSchool(actor.roles)){values.push(actor.access!.college);filter+=' AND f.college=$2'}
  if(action==='getMyFeedbackPage'||action==='getFeedbackPage')return read(pool,async c=>{
   const q=object(args[0]),page=integer(q.page,1,100000),size=integer(q.pageSize,1,100)
-  for(const [field,column] of [['status','status'],['category','category'],['college','college']] as const)if(q[field]){values.push(text(q[field],100));filter+=field==='college'?` AND EXISTS(SELECT 1 FROM fitness.students current_student WHERE current_student.id=f.student_id AND current_student.college=$${values.length})`:` AND f.${column}=$${values.length}`}
+  for(const [field,column] of [['status','status'],['category','category'],['college','college']] as const)if(q[field]){values.push(text(q[field],100));filter+=` AND f.${column}=$${values.length}`}
   const start=q.startDate?date(q.startDate):'',end=q.endDate?date(q.endDate):''
   if(start&&end&&start>end)bad('日期范围不正确')
   if(start){values.push(start);filter+=` AND f.created_day>=$${values.length}::date`}

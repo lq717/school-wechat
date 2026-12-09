@@ -14,7 +14,7 @@ export function acceptanceWorkflows(pool:SqlPool){return async(actor:Actor,actio
   return transaction(pool,async c=>{
    const scope=await scopeOf(c,actor.accountId)
    const row=(await c.query(`SELECT h.* FROM fitness.health_alerts h WHERE h.id=$1 AND h.scope=$2
-    AND ($3='' OR h.college=$3) AND ($3='' OR h.student_id IS NULL OR EXISTS(SELECT 1 FROM fitness.students s WHERE s.id=h.student_id AND s.college=$3)) FOR UPDATE`,[id,scope,college])).rows[0]
+    AND ($3='' OR h.college=$3) FOR UPDATE`,[id,scope,college])).rows[0]
    if(!row||(college&&row.kind!=='exempt_cluster'&&!actor.access?.permissions.includes('reports.view')))throw new BusinessError('NOT_FOUND','预警不存在或不在权限范围')
    const latest=(await c.query('SELECT id FROM fitness.alert_followups WHERE alert_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1',[id])).rows[0]?.id||null
    if(action==='addAlertFollowup'){
