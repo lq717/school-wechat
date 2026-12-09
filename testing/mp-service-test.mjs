@@ -72,7 +72,8 @@ globalThis.wx = {
   clearStorageSync: () => storage.clear(),
   request: fakeRequest,
   cloud: { callFunction: fakeCallFunction },
-  getAccountInfoSync: () => ({ miniProgram: { appId: 'wxtest' } }),
+  getAccountInfoSync: () => ({ miniProgram: { appId: 'wxtest', envVersion: 'develop' }, plugin: {} }),
+  getSystemInfoSync: () => ({ platform: 'devtools', windowWidth: 375, windowHeight: 667 }),
 }
 
 // ─────────────────────── 断言框架 ───────────────────────
@@ -106,10 +107,18 @@ async function expectThrow(label, fn, wantCode) {
 
 // ─────────────────────── 加载被测模块 ───────────────────────
 const requireFromMp = createRequire(path.join(MP, 'app.ts'))
+// 新版 cloud-client 内置本地后端模式：开关在 backendConfig 上（不是 storage 里的键）。
+// 旧测试用 storage 里的 'fitness-dev-mock' 开关，新代码已改为编译期配置。
+const backendConfig = requireFromMp(path.join(MP, 'config', 'backend.ts')).backendConfig
+backendConfig.useLocalInDevtools = true
+backendConfig.localBaseUrl = 'http://127.0.0.1:8787'
+const localMode = on => { backendConfig.useLocalInDevtools = on }
 const svc = requireFromMp(path.join(MP, 'services', 'cloud-client.ts'))
 
-const SESSION_KEY = 'fitness-cloudbase-session-v1'
-const VIEW_KEY = 'fitness-impersonation-v1'
+const SESSION_KEY = 'fitness-cloudbase-session-v1:local'
+const VIEW_KEY = 'fitness-impersonation-v1:local'  // 本地模式下带 :local 后缀
+// 代入存储键同样带 :local 后缀，但只在本地模式下；走云函数时用不带后缀的键。
+const viewKey = () => backendConfig.useLocalInDevtools ? VIEW_KEY : VIEW_KEY.replace(':local', '')
 const MOCK_KEY = 'fitness-dev-mock'
 
 function goodSession(over = {}) {
@@ -120,6 +129,7 @@ function goodSession(over = {}) {
 }
 
 function reset() {
+  localMode(true)   // 默认回本地 mock 模式，个别用例自己关
   storage.clear()
   calls.request.length = 0
   calls.callFunction.length = 0
@@ -169,7 +179,7 @@ async function main() {
 
   reset()
   storage.set(SESSION_KEY, goodSession())
-  storage.set(VIEW_KEY, { id: 'v1', username: 'student', roles: [], student: true, expiresAt: 1 })
+  storage.set(viewKey(), { id: 'v1', username: 'student', roles: [], student: true, expiresAt: 1 })
   svc.clearPlatformSession()
   if (!storage.has(SESSION_KEY) && !storage.has(VIEW_KEY)) ok('clearPlatformSession 同时清掉代入上下文')
   else bad('clearPlatformSession 同时清掉代入上下文')
@@ -181,7 +191,7 @@ async function main() {
   if (svc.getImpersonation() === null) ok('没有代入时返回 null')
   else bad('没有代入时返回 null')
 
-  storage.set(VIEW_KEY, { id: 'x' })
+  storage.set(viewKey(), { id: 'x' })
   if (svc.getImpersonation() === null) ok('字段不全的代入判为无效')
   else bad('字段不全的代入判为无效')
 
@@ -205,14 +215,14 @@ async function main() {
   if (calls.request.length === 1 && calls.request[0].url === 'http://127.0.0.1:8787/fitness')
     ok('mock 请求打到 /fitness 且是 POST', calls.request[0].method)
   else bad('mock 请求地址不对', JSON.stringify(calls.request[0]?.url))
-  if (calls.request[0]?.header?.authorization === 'Bearer at_1')
-    ok('mock 请求自动带 Bearer 令牌')
-  else bad('mock 请求带令牌', JSON.stringify(calls.request[0]?.header))
+  if (calls.request[0]?.data?.accessToken === 'at_1')
+    ok('mock 请求体里带 accessToken')
+  else bad('mock 请求带令牌', JSON.stringify(calls.request[0]?.data))
 
   // 关掉 mock 开关 → 走 wx.cloud.callFunction
   reset()
   storage.set(SESSION_KEY, goodSession())
-  storage.set(MOCK_KEY, 'off')
+  localMode(false)
   cloudResult = { ok: true, result: { success: true, data: { via: 'cloud' } } }
   r = await svc.callCloud('fitness', 'getReports', [])
   if (r?.via === 'cloud' && calls.callFunction.length === 1)
@@ -226,7 +236,7 @@ async function main() {
   reset()
   storage.set(SESSION_KEY, goodSession())
   await svc.callCloud('auth', 'login', ['u', 'p'])
-  if (!calls.request[0]?.header?.authorization) ok('auth/login 不附带令牌')
+  if (!calls.request[0]?.data?.accessToken) ok('auth/login 不附带令牌')
   else bad('auth/login 不该带令牌', JSON.stringify(calls.request[0]?.header))
 
   // ───────── 4. 错误码转换 ─────────
@@ -346,8 +356,8 @@ async function main() {
   // 恢复真实 request 实现
   globalThis.wx.request = fakeRequest
   storage.set(SESSION_KEY, goodSession())
-  storage.set(MOCK_KEY, 'off')
-  storage.set(VIEW_KEY, { id: 'view-1', username: 'stu', roles: [], student: true, expiresAt: Date.now() + 60000 })
+  localMode(false)
+  storage.set(viewKey(), { id: 'view-1', username: 'stu', roles: [], student: true, expiresAt: Date.now() + 60000 })
   cloudResult = { ok: true, result: { success: true, data: {} } }
   await svc.callCloud('fitness', 'getReports', [])
   const injected = calls.callFunction[0]?.data
@@ -358,8 +368,8 @@ async function main() {
   // （服务端只对 login/refresh/logout/startImpersonation/endImpersonation 报错）
   reset()
   storage.set(SESSION_KEY, goodSession())
-  storage.set(MOCK_KEY, 'off')
-  storage.set(VIEW_KEY, { id: 'view-2', username: 'stu', roles: [], student: true, expiresAt: Date.now() + 60000 })
+  localMode(false)
+  storage.set(viewKey(), { id: 'view-2', username: 'stu', roles: [], student: true, expiresAt: Date.now() + 60000 })
   cloudResult = { ok: true, result: { success: true, data: { roles: [] } } }
   await svc.callCloud('auth', 'getSession', [])
   if (calls.callFunction[0]?.data?.impersonationId === 'view-2')
@@ -369,8 +379,8 @@ async function main() {
   // 而身份操作必须不带，否则服务端直接 INVALID_ARGUMENT
   reset()
   storage.set(SESSION_KEY, goodSession())
-  storage.set(MOCK_KEY, 'off')
-  storage.set(VIEW_KEY, { id: 'view-4', username: 'stu', roles: [], student: true, expiresAt: Date.now() + 60000 })
+  localMode(false)
+  storage.set(viewKey(), { id: 'view-4', username: 'stu', roles: [], student: true, expiresAt: Date.now() + 60000 })
   cloudResult = { ok: true, result: { success: true, data: { id: 'view-5' } } }
   await svc.callCloud('auth', 'startImpersonation', ['acc-1'])
   if (calls.callFunction[0]?.data?.impersonationId === undefined)
@@ -380,11 +390,11 @@ async function main() {
   // getOwnerSession 以原身份查询，不带代入
   reset()
   storage.set(SESSION_KEY, goodSession())
-  storage.set(MOCK_KEY, 'off')
-  storage.set(VIEW_KEY, { id: 'view-3', username: 'stu', roles: [], student: true, expiresAt: Date.now() + 60000 })
+  localMode(false)
+  storage.set(viewKey(), { id: 'view-3', username: 'stu', roles: [], student: true, expiresAt: Date.now() + 60000 })
   cloudResult = { ok: true, result: { success: true, data: { roles: ['administrator'] } } }
   const owner = await svc.getOwnerSession()
-  if (calls.callFunction[0]?.data?.impersonationId === undefined && owner.roles[0] === 'administrator')
+  if (calls.callFunction[0]?.data?.impersonationId === undefined && owner?.roles?.[0] === 'administrator')
     ok('getOwnerSession 用原身份查（不带代入）')
   else bad('getOwnerSession 不该带代入上下文')
 
@@ -393,7 +403,7 @@ async function main() {
   console.log('  ▍未配置兜底')
   reset()
   storage.set(SESSION_KEY, goodSession())
-  storage.set(MOCK_KEY, 'off')
+  localMode(false)
   // 让 cloudEnvId 为空：直接改模块常量做不到，这里改为把 callFunction 置为失败
   cloudResult = { ok: false, error: { errMsg: 'cloud:fail' } }
   await expectThrow('云函数不可用 → NETWORK_ERROR', () => svc.callCloud('fitness', 'getReports', []), 'NETWORK_ERROR')

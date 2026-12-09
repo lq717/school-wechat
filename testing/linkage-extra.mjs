@@ -97,6 +97,13 @@ async function fixture() {
       "INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','linkage-extra',$2,$2)",
       [id, uid])
     if (role) await db.query('INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,$2)', [id, role])
+    // 12-07 起 RBAC 拆分：免测审核等「本院数据」只对学院管理员开放（学校管理员会被
+    // requireCollege 拒绝），所以学院管理员必须在 college_access 里有数据范围。
+    if (role === 'college_administrator') {
+      await db.query(
+        'INSERT INTO fitness.college_access(account_id,college,permissions) VALUES($1,$2,$3)',
+        [id, '体育学院', ['students.view', 'reports.view', 'reports.export']])
+    }
     if (studentId) {
       await db.query(
         "INSERT INTO fitness.student_bindings(id,account_id,student_id,verification_method) VALUES($1,$2,$3,'school')",
@@ -165,7 +172,8 @@ async function chainRejectResubmit() {
   try {
     const sid = await f.student('LX003', '被驳回学生', 3)
     const student = await f.account(null, sid)
-    const admin = await f.account('administrator')
+    // 免测审核只对学院管理员开放（学校管理员没有本院数据范围）
+    const admin = await f.account('college_administrator')
 
     const roundId = randomUUID()
     await f.db.query(
@@ -283,7 +291,7 @@ async function chainExemptFlow() {
   try {
     const sid = await f.student('LX007', '免测学生', 3)
     const student = await f.account(null, sid)
-    const admin = await f.account('administrator')
+    const admin = await f.account('college_administrator')
 
     const roundId = randomUUID(), sessionId = randomUUID(), bookingId = randomUUID()
     await f.db.query(

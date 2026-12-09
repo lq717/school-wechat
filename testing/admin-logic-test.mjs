@@ -68,19 +68,55 @@ async function resetMock() {
   } catch { return false }
 }
 
-async function login(page) {
+async function logout(page) {
+  await page.getByText('退出登录', { exact: true }).first().click().catch(() => {})
+  await page.waitForTimeout(1000)
+  await page.locator('.t-dialog:visible .t-dialog__footer button').last().click().catch(() => {})
+  await page.waitForTimeout(1000)
+}
+
+async function login(page, user = 'admin', pwd = 'admin123') {
   await page.goto(BASE, { waitUntil: 'networkidle' })
-  await page.waitForSelector('.login-card', { timeout: 20000 })
-  await page.fill('input[placeholder="请输入管理员账号"]', 'admin')
-  await page.fill('input[placeholder="请输入密码"]', 'admin123')
+  // 新界面会话存在时会直接进后台，先退出再登录
+  const hasCard = await page.waitForSelector('.login-card', { timeout: 5000 }).then(() => true).catch(() => false)
+  if (!hasCard) {
+    await logout(page)
+    await page.goto(BASE, { waitUntil: 'networkidle' })
+    await page.waitForSelector('.login-card', { timeout: 20000 })
+  }
+  await page.fill('input[placeholder="请输入管理员账号"]', user)
+  await page.fill('input[placeholder="请输入密码"]', pwd)
   await page.click('button[type=submit]')
-  await page.waitForSelector('.sidebar', { timeout: 20000 })
+  await page.waitForFunction(() => !!location.hash && location.hash !== '#login', { timeout: 20000 })
   await page.waitForTimeout(1200)
 }
 
+// 新界面的侧栏是折叠分组，子项要先展开分组
+const MENU_GROUPS = {
+  场次配置: '体测业务', 预约查询: '体测业务', 免测审核: '体测业务',
+  成绩管理: '成绩与统计', 成绩导入: '成绩与统计', 体测统计: '成绩与统计', 学年档案: '成绩与统计',
+  消息中心: '通知与反馈', 异常预警: '通知与反馈', 学生反馈: '通知与反馈',
+  学生名单: '组织管理', 学院管理: '组织管理',
+  账号管理: '系统管理',
+}
 async function goMenu(page, name) {
-  await page.click(`.t-menu__item:has-text("${name}")`)
-  await page.waitForTimeout(1400)
+  const aside = page.locator('aside')
+  let item = aside.getByText(name, { exact: true }).first()
+  if (!(await item.isVisible().catch(() => false))) {
+    const g = MENU_GROUPS[name]
+    if (g) {
+      await aside.getByText(g, { exact: true }).first().click().catch(() => {})
+      await page.waitForTimeout(700)
+      item = aside.getByText(name, { exact: true }).first()
+    }
+  }
+  await item.click()
+  // 等面包屑更新（新界面异步组件，hash 先变、内容后到）
+  await page.waitForFunction(
+    t => (document.querySelector('.t-breadcrumb')?.innerText || '').includes(t),
+    name, { timeout: 20000 },
+  ).catch(() => {})
+  await page.waitForTimeout(400)
 }
 
 // TDesign 空表格会渲染一行「暂无数据」占位，不能算数据行
@@ -129,7 +165,7 @@ async function main() {
     await page.goto(BASE, { waitUntil: 'networkidle' })
     await page.waitForTimeout(800)
     assert(await page.locator('.login-card').count() > 0, '没看到登录卡片')
-    assert(await page.locator('.sidebar').count() === 0, '未登录却出现了侧栏')
+    assert((await page.locator('aside').count()) === 0, '未登录却出现了侧栏')
     return '有登录卡片、无侧栏'
   })
 
@@ -175,7 +211,7 @@ async function main() {
     const text = (await box.count()) ? (await box.first().textContent()) : ''
     await un()
     assert(text.includes('注入的业务错误'), '没显示注入的错误文案，实际: ' + text.slice(0, 80))
-    assert(await page.locator('.sidebar').count() > 0, '页面整体崩了（侧栏都没了）')
+    assert((await page.locator('aside').count()) > 0, '页面整体崩了（侧栏都没了）')
     return '显示「' + text.trim().slice(0, 30) + '」'
   })
 
@@ -262,7 +298,7 @@ async function main() {
     await input.blur()
     await page.waitForTimeout(1600)
     const n = await dataRows(page).count()
-    const hasSidebar = await page.locator('.sidebar').count()
+    const hasSidebar = await page.locator('aside').count()
     const mainText = (await page.locator('main').textContent()).replace(/\s+/g, ' ')
     assert(n === 0, '搜不到还显示了 ' + n + ' 行数据')
     assert(hasSidebar > 0, '空结果把页面搞崩了')
@@ -336,12 +372,12 @@ async function main() {
   await check('场次配置：必填留空提交被拦（新建场次）', async () => {
     await page.locator('main button', { hasText: '新建场次' }).first().click()
     await page.waitForTimeout(1000)
-    const drawer = page.locator('.t-drawer--open').first()
+    const drawer = page.locator('.t-drawer--open, .t-dialog:visible').first()
     if (!(await drawer.count())) {
-      warn('新建场次表单', '抽屉没打开')
-      return '跳到'
+      warn('新建场次表单', '表单没打开')
+      return '跳过'
     }
-    const submit = page.locator('.t-drawer--open button[type=submit]').first()
+    const submit = page.locator('.t-drawer--open button[type=submit], .t-dialog:visible .t-dialog__footer button').first()
     if (!(await submit.count())) {
       warn('新建场次表单', '没有提交按钮')
       return '跳过'
@@ -350,8 +386,8 @@ async function main() {
     await page.waitForTimeout(1800)
     // 前端只有 required-mark（星号），没有 rules；真正兜底靠服务端校验。
     // 预期：要么抽屉不关，要么出现错误提示。
-    const stillOpen = await page.locator('.t-drawer--open').count()
-    const errBox = page.locator('.t-drawer--open .t-alert, main .error-box')
+    const stillOpen = await page.locator('.t-drawer--open, .t-dialog:visible').count()
+    const errBox = page.locator('.t-drawer--open .t-alert, .t-dialog:visible .t-alert, main .error-box')
     const errText = (await errBox.count()) ? (await errBox.first().textContent()) : ''
     if (stillOpen > 0 && errText.trim()) return '服务端拦住并提示「' + errText.trim().split('\n')[0].slice(0, 24) + '」'
     if (stillOpen > 0) return '被拦住，抽屉没关'
