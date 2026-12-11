@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test'
 import ExcelJS from 'exceljs'
+import {collegeTables} from '../../miniprogram/domain/standards/college-2014'
 const base=`http://127.0.0.1:${process.env.TEST_SQL_PORT||'5190'}`
 
 test('学校来信红点、学院阅读回执、本院提醒及筛选XLSX导出连通',async({page,request})=>{
@@ -10,6 +11,19 @@ test('学校来信红点、学院阅读回执、本院提醒及筛选XLSX导出�
  const school=(await api('','auth','login',['admin-test','private-test-password'])).accessToken
  const system=(await api('','auth','login',['system-test','System-test-123!'])).accessToken
  const student=(await api(school,'admin','getStudentScorePage',[{page:1,pageSize:1,published:'true'}])).items[0].student
+ // College reminders now target only students whose latest published score is below 60.
+ // Publish a genuinely failing record through the real import API rather than
+ // relying on the default fixture's passing scores or broadening permissions.
+ const round=(await api(school,'admin','getRounds'))[0]
+ const female=student.sex==='female'
+ const codes=['vital','sprint','reach','jump',female?'situp':'pullup',female?'run800':'run1000']
+ const measurements=codes.map(code=>collegeTables[student.sex][code].bands[student.collegeYear<=2?0:1].find(([score])=>score===50)![1])
+ const csv='学号,姓名,性别,年级,身高,体重,肺活量,50米跑,坐位体前屈,立定跳远,力量,耐力跑\n'+[student.studentNo,student.name,female?'女':'男',student.collegeYear,172,62,...measurements].join(',')
+ const preview=await api(school,'admin','previewImport',[csv,{roundId:round.id,name:'提醒对象未达标批次',academicYear:round.academicYear,date:new Date().toISOString().slice(0,10)}])
+ expect(preview.valid).toBe(1)
+ const batch=await api(school,'admin','confirmImport',[preview.token])
+ expect(batch.records[0].report.totalScore).toBeLessThan(60)
+ await api(school,'admin','setPublished',[batch.id,true,batch.version])
  await api(school,'admin','updateStudents',[[student.id],{college:student.college,className:student.className,major:'测试专业'}])
  const colleges=await api(school,'admin','getColleges')
  const college=colleges.find((row:{name:string})=>row.name===student.college)||await api(school,'admin','saveCollege',[{name:student.college}])
@@ -32,7 +46,8 @@ test('学校来信红点、学院阅读回执、本院提醒及筛选XLSX导出�
  await page.getByText('已发送锻炼提醒',{exact:true}).click();await page.getByRole('button',{name:'新建锻炼提醒',exact:true}).click()
  const dialog=page.locator('.t-dialog:visible')
  await dialog.locator('input').first().fill('本院锻炼提醒')
- await dialog.locator('.t-select').click();await page.getByText('本院全部学生',{exact:true}).click()
+ await expect(dialog).toContainText('本院最近已发布成绩未达标学生（总分低于 60）')
+ await expect(dialog.locator('.t-select')).toHaveCount(0)
  await dialog.locator('textarea').fill('请本院同学按老师指导进行锻炼，注意安全。')
  await dialog.getByRole('button',{name:'保存草稿',exact:true}).click()
  await page.getByRole('button',{name:'发布',exact:true}).click()
