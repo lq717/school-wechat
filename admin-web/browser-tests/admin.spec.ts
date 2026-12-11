@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { parseCsv } from '../../miniprogram/admin/services/csv'
+import type { AdminSession } from '../../miniprogram/admin/models'
 async function openSidebar(page: Page, title: string) {
   const sidebar=page.locator('.sidebar'),target=sidebar.getByText(title,{exact:true})
   const groups:Record<string,string>={'账号管理':'系统管理','场次配置':'体测业务','预约查询':'体测业务','免测审核':'体测业务','体测统计':'成绩与统计','成绩管理':'成绩与统计','成绩导入':'成绩与统计','学生名单':'组织管理','学院管理':'组织管理','本院体测成绩':'成绩与统计'}
@@ -530,22 +531,40 @@ test('六个管理页面均可访问，工作概览正常渲染', async ({ page 
     ).toBeVisible()
     await expect(page.locator('.t-loading--full')).toHaveCount(0)
   }
+  const overview = page.waitForResponse(response =>
+    response.url().endsWith('/admin') && response.request().postDataJSON()?.action === 'getOverview',
+  )
   await page.goto('/#overview')
-  await expect(page.locator('.stat-number').first()).toHaveText('60')
+  const { success, data } = await (await overview).json()
+  expect(success).toBe(true)
+  await expect(page.locator('.stat-number')).toHaveText(
+    [data.booked, data.signed, data.pending, data.pendingBatches].map(String),
+  )
   await page.screenshot({ path: 'test-results/overview.png', fullPage: true })
   expect(errors).toEqual([])
 })
 test('场次暂停与重新开放保留预约人数', async ({ page }) => {
+  const sessions = page.waitForResponse(response =>
+    response.url().endsWith('/admin') && response.request().postDataJSON()?.action === 'getSessionPage',
+  )
   await page.goto('/#sessions')
-  const row = page.getByRole('row').filter({ hasText: '秋季体测 · 现场测试' })
-  await expect(row).toContainText('60 / 80')
+  const { success, data } = await (await sessions).json()
+  expect(success).toBe(true)
+  // 选择尚未开始的常规场次，保证暂停和开放期间预约不会因签到超时而失效。
+  const upcoming = (data.items as AdminSession[]).find(slot =>
+    slot.title === '秋季体测 · 常规测试' && slot.state === 'open',
+  )
+  if (!upcoming) throw new Error('测试夹具缺少开放中的常规场次')
+  const row = page.getByRole('row').filter({ hasText: upcoming.title }).filter({ hasText: upcoming.date })
+  await expect(row).toContainText('40 / 80')
   await row.getByRole('button', { name: '暂停', exact: true }).click()
   await page.getByRole('button', { name: '确认', exact: true }).click()
   await expect(row).toContainText('已暂停')
-  await expect(row).toContainText('60 / 80')
+  await expect(row).toContainText('40 / 80')
   await row.getByRole('button', { name: '开放', exact: true }).click()
   await page.getByRole('button', { name: '确认', exact: true }).click()
   await expect(row).toContainText('开放中')
+  await expect(row).toContainText('40 / 80')
 })
 test('错误成绩阻止导入，修正后导入、明细核对与发布', async ({ page }) => {
   await openImport(page)
