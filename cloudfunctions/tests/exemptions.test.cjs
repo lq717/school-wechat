@@ -37,21 +37,22 @@ async function fixture(t) {
     await db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','test-school',$2,$2)",[id,uid])
     if(role) await db.query('INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,$2)',[id,role])
     if(studentId) await db.query("INSERT INTO fitness.student_bindings(id,account_id,student_id,verification_method) VALUES($1,$2,$3,'school')",[randomUUID(),id,studentId])
-    return {token:uid, actor:{accountId:id,studentId,roles:role?[role]:[]}}
+    if(role==='college_administrator')await db.query("INSERT INTO fitness.college_access(account_id,college,permissions) VALUES($1,'体育学院','{}')",[id])
+    return {token:uid, actor:{accountId:id,studentId,roles:role?[role]:[],...(role==='college_administrator'?{access:{level:'college',college:'体育学院',permissions:[]}}:{})}}
   }
   const studentId=randomUUID(), roundId=randomUUID()
   await db.query("INSERT INTO fitness.students(id,student_no,name,college,class_name,sex,college_year) VALUES($1,'20260001','测试学生','体育学院','一班','male',3)",[studentId])
   const year=Number((await db.query("SELECT extract(year FROM (clock_timestamp() AT TIME ZONE 'Asia/Shanghai') - interval '8 months')::int AS year")).rows[0].year)
   const day=(await db.query("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text AS day")).rows[0].day
   await db.query("INSERT INTO fitness.test_rounds(id,name,academic_year_start,sequence) VALUES($1,'本学年体测',$2,1)",[roundId,year])
-  const student=await account(null,studentId), admin=await account('administrator'), staff=await account('checkin_staff')
+  const student=await account(null,studentId), admin=await account('administrator'), staff=await account('checkin_staff'),reviewer=await account('college_administrator')
   const api=(who,group,action,args=[])=>backend.dispatch(group,{action,args,accessToken:who.token})
   const submit=()=>raw.dispatch(student.actor,'submitExemption',[{roundId,reasonCode:'injury',reasonText:'诊断证明齐全',attachments:[{fileId:`cloud://test-env/exempt/${studentId}/proof.pdf`,fileName:'诊断.pdf',mime:'application/pdf',sizeBytes:1234}]}])
-  const approve=application=>raw.dispatch(admin.actor,'reviewExemption',[{id:application.id,version:application.version,approve:true,reason:'材料符合要求'}])
+  const approve=application=>raw.dispatch(reviewer.actor,'reviewExemption',[{id:application.id,version:application.version,approve:true,reason:'材料符合要求'}])
   const meta={name:'正常成绩',academicYear:year+'—'+(year+1),date:day,roundId}
   const csv=csvHeaders.join(',')+'\n20260001,测试学生,男,3,175,65,4000,7.5,15,230,10,240'
   async function preview() {return ok(await api(admin,'admin','previewImport',[csv,meta]))}
-  return {db,pool,raw,api,student,admin,staff,studentId,roundId,submit,approve,meta,csv,preview,account}
+  return {db,pool,raw,api,student,admin,staff,reviewer,studentId,roundId,submit,approve,meta,csv,preview,account}
 }
 function ok(result) {assert.equal(result.success,true,JSON.stringify(result));return result.data}
 function error(result,code) {assert.equal(result.success,false,JSON.stringify(result));assert.equal(result.error.code,code)}
@@ -59,7 +60,7 @@ function error(result,code) {assert.equal(result.success,false,JSON.stringify(re
 test('student and teacher exemption reads use existing deployed function groups',async t=>{
   const f=await fixture(t)
   assert.equal(ok(await f.api(f.student,'appointment','getExemptRounds')).length,1)
-  assert.equal(ok(await f.api(f.admin,'admin','getExemptionPage',[{page:1,pageSize:20}])).total,0)
+  assert.equal(ok(await f.api(f.reviewer,'admin','getExemptionPage',[{page:1,pageSize:20}])).total,0)
   error(await f.api(f.student,'admin','getExemptionPage',[{page:1,pageSize:20}]),'FORBIDDEN')
   error(await f.api(f.staff,'admin','getExemptionPage',[{page:1,pageSize:20}]),'FORBIDDEN')
 })
@@ -171,8 +172,8 @@ test('withdrawal and rejection allow resubmission while ownership and versions r
   ok(await f.api(f.student,'appointment','withdrawExemption',[{id:application.id,version:1}]))
   const replacement=ok(await f.api(f.student,'appointment','submitExemption',[{roundId:f.roundId,reasonCode:'other',reasonText:'重新提交证明',attachments:[{fileId:`cloud://test-env/exempt/${f.studentId}/new.pdf`,fileName:'新证明.pdf',mime:'application/pdf',sizeBytes:1000}]}]))
   error(await f.api(f.staff,'admin','reviewExemption',[{id:replacement.id,version:1,approve:true,reason:'同意'}]),'FORBIDDEN')
-  error(await f.api(f.admin,'admin','reviewExemption',[{id:replacement.id,version:2,approve:true,reason:'同意'}]),'VERSION_CONFLICT')
-  ok(await f.api(f.admin,'admin','reviewExemption',[{id:replacement.id,version:1,approve:false,reason:'材料不齐'}]))
+  error(await f.api(f.reviewer,'admin','reviewExemption',[{id:replacement.id,version:2,approve:true,reason:'同意'}]),'VERSION_CONFLICT')
+  ok(await f.api(f.reviewer,'admin','reviewExemption',[{id:replacement.id,version:1,approve:false,reason:'材料不齐'}]))
   const retry=await f.submit()
   assert.equal(retry.status,'pending')
   assert.equal(ok(await f.api(f.student,'appointment','getMyExemptions')).length,3)
@@ -189,4 +190,19 @@ test('year and attachment validation reject ineligible and foreign-material appl
   await f.db.query('UPDATE fitness.students SET college_year=1 WHERE id=$1',[f.studentId])
   await f.db.query('UPDATE fitness.test_rounds SET sequence=2 WHERE id=$1',[f.roundId])
   error(await f.api(f.student,'appointment','submitExemption',[input]),'EXEMPT_ROUND_NOT_ALLOWED')
+})
+
+test('学校端拒绝免测审核，学院列表计数、材料和审核按本院隔离',async t=>{
+ const f=await fixture(t),application=await f.submit(),q={page:1,pageSize:1,status:'all'}
+ error(await f.api(f.admin,'admin','getExemptionPage',[q]),'FORBIDDEN')
+ error(await f.api(f.admin,'admin','getExemptionDetail',[application.id]),'FORBIDDEN')
+ error(await f.api(f.admin,'admin','reviewExemption',[{id:application.id,version:1,approve:true,reason:'学校审核'}]),'FORBIDDEN')
+ const other=await f.account('college_administrator')
+ await f.db.query("UPDATE fitness.college_access SET college='另一学院' WHERE account_id=$1",[other.actor.accountId])
+ const page=ok(await f.api(other,'admin','getExemptionPage',[q]));assert.equal(page.total,0);assert.equal(page.pendingTotal,0)
+ error(await f.api(other,'admin','getExemptionDetail',[application.id]),'NOT_FOUND')
+ error(await f.api(other,'admin','reviewExemption',[{id:application.id,version:1,approve:true,reason:'跨院审核'}]),'NOT_FOUND')
+ assert.equal(ok(await f.api(f.reviewer,'admin','getExemptionPage',[q])).pendingTotal,1)
+ ok(await f.api(f.reviewer,'admin','reviewExemption',[{id:application.id,version:1,approve:false,reason:'请补充清晰材料'}]))
+ const own=ok(await f.api(f.student,'appointment','getMyExemptions'));assert.equal(own[0].status,'rejected');assert.equal(own[0].reviewReason,'请补充清晰材料')
 })
