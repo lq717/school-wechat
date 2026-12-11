@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TZ: Asia/Shanghai
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests and static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: cloudfunctions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cloudfunctions/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  mini-program:
+    name: Mini program checks and frontend regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            cloudfunctions/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix cloudfunctions
+      - run: node scripts/ci-assets.cjs
+      - run: node scripts/check.cjs "$GITHUB_WORKSPACE/cloudfunctions/node_modules/typescript/lib/typescript.js"
+      - run: node scripts/ci-extra-tests.cjs
+
+  admin-web:
+    name: Admin web checks and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: admin-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            admin-web/package-lock.json
+            cloudfunctions/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix cloudfunctions
+        working-directory: .
+      - run: npm run check
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+        env:
+          CI: true
+        # Playwright starts the isolated SQL test server and Vite automatically.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: admin-web-test-results
+          path: admin-web/test-results/
+          retention-days: 7
+
+  contracts:
+    name: OpenAPI validation and SQL integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cloudfunctions/package-lock.json
+      - run: npm ci --prefix cloudfunctions
+      - run: node cloudfunctions/scripts/compile.cjs
+      - run: python testing/openapi/validate_spec.py
+      - run: node testing/linkage-extra.mjs
+
+  hygiene:
+    name: Patch hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check changed lines
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git diff --check "$BASE_SHA" HEAD
+          else
+            git show --format= --check HEAD
+          fi

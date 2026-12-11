@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 exports.run = async root => {
+  require('./miniprogram-runtime.cjs').run();
   const sourceRoot = path.join(root, 'miniprogram');
   const app = JSON.parse(fs.readFileSync(path.join(sourceRoot, 'app.json'), 'utf8'));
   const project = JSON.parse(fs.readFileSync(path.join(root, 'project.config.json'), 'utf8'));
@@ -123,9 +124,13 @@ exports.run = async root => {
   await require('./super-entry.cjs').run();
   await require('./super-return.cjs').run();
   await require('./exempt-readonly.cjs').run();
+  await require('./result-entry.cjs').run();
   await require('./exempt-upload.cjs').run();
+  await require('./exempt-withdraw.cjs').run();
   await require('./query-budget.cjs').run();
   await require('./notifications.cjs').run();
+  await require('./feedback.cjs').run();
+  await require('./component-packaging.cjs').run();
   await require('./local-transport.cjs').run();
   delete global.wx;
 };
