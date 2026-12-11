@@ -41,7 +41,7 @@ export function archivesApi(pool:SqlPool){return async(actor:Actor,action:string
   const v:unknown[]=[college||(q.college?text(q.college,60):''),person,q.year?academicYear(q.year):null,q.search?text(q.search,100):'',q.className?text(q.className,100):'']
   let where=" WHERE ($1='' OR s.college=$1) AND ($2::uuid IS NULL OR a.student_id=$2) AND ($3::int IS NULL OR r.academic_year_start=$3) AND ($4='' OR position($4 in a.student_no||a.student_name)>0) AND ($5='' OR a.class_name=$5)"
   if(college)where+=' AND s.college=$1'
-  if(person)where+=' AND b.published'
+  if(person||college)where+=' AND b.published'
   return {v,where}
  }
  const from=' FROM fitness.archive_records a JOIN fitness.archive_releases r ON r.id=a.release_id JOIN fitness.result_batches b ON b.id=r.batch_id JOIN fitness.students s ON s.id=a.student_id'

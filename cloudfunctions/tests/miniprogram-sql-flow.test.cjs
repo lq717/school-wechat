@@ -7,7 +7,8 @@ const root=path.resolve(__dirname,'../..')
 function page(relative){let definition;global.Component=d=>definition=d;const file=path.join(root,'miniprogram',relative);delete require.cache[require.resolve(file)];require(file);const owner={data:structuredClone(definition.data),setData(value){Object.assign(this.data,value)}};for(const[k,v]of Object.entries(definition.methods))owner[k]=v.bind(owner);return owner}
 test('小程序页面和真实Service经SQL后端跑通登录预约改约取消签到及成绩闭环',async t=>{
  const db=new PGlite();t.after(()=>db.close())
- for(const name of ['0001_initial.sql','0002_real_backend.sql','0003_cloudbase_auth.sql','0004_backend_completion.sql','0006_super_administrator.sql','0007_login_attempt_limits.sql','0008_exempt_application.sql','0008_college_rbac.sql','0009_colleges_session_scope.sql'])await db.exec(fs.readFileSync(path.join(root,'database/migrations',name),'utf8'))
+ const migrations=path.join(root,'database/migrations')
+ for(const name of fs.readdirSync(migrations).filter(n=>n.endsWith('.sql')).sort())await db.exec(fs.readFileSync(path.join(migrations,name),'utf8'))
  let queue=Promise.resolve()
  const pool={async connect(){const previous=queue;let release;queue=new Promise(r=>release=r);await previous;return{query:async(sql,values)=>{const r=await db.query(sql,values);return{rows:r.rows,rowCount:r.affectedRows??r.rows.length}},release}}}
  const provider=createAuthProvider(),backend=createBackend(pool,{scope:'mini-sql-local',credentialKey:'ef'.repeat(32)},provider)
@@ -28,7 +29,12 @@ test('小程序页面和真实Service经SQL后端跑通登录预约改约取消�
  await login('admin');assert.equal(navigation.pop(),'/admin/pages/workbench/workbench')
  await adminService.importStudents('学号,姓名,性别,年级,学院,班级\n888800000001,本地闭环学生,男,1,本地测试学院,本地测试班')
  const person=(await adminService.getStudents())[0]
- await callCloud('auth','provisionAccount',[{username:'mini-student',password,studentId:person.id}])
+ const systemId=randomUUID()
+ await provider.ensureUser({uid:systemId,username:'mini-system',password})
+ await db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','mini-sql-local','mini-system',$2)",[systemId,systemId])
+ await db.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'super_administrator')",[systemId])
+ const system=(await backend.dispatch('auth',{action:'login',args:['mini-system',password]})).data
+ assert.equal((await backend.dispatch('auth',{action:'provisionAccount',args:[{username:'mini-student',password,studentId:person.id}],accessToken:system.accessToken})).success,true)
  const round=await callCloud('admin','createRound',[{name:'本地闭环轮次',academicYear:'2026—2027'}])
  const day=new Date(Date.now()+32*3600000).toISOString().slice(0,10),input={roundId:round.id,title:'本地闭环场次',date:day,startTime:'09:00',endTime:'10:00',location:'本地测试地点',capacity:2,state:'open',bookingDeadline:day+'T08:00:00+08:00',cancelUntil:day+'T08:30:00+08:00'}
  const a=await adminService.saveSession(input),b=await adminService.saveSession({...input,title:'本地闭环第二场'})

@@ -44,26 +44,26 @@ function page(name) {
   return self
 }
 const { analysisService }=require('../miniprogram/services/analysis.service.ts')
-test('no data, incomplete, ready, retry and TDesign tab events',async()=>{
-  const p=page('advice')
-  analysisService.getMyAdvice=async()=>null
-  await p.refresh()
-  assert.equal(p.data.noData,true)
-  analysisService.getMyAdvice=async()=>({status:'incomplete',shorts:[],weaks:[],note:'补测'})
-  await p.refresh()
-  assert.equal(p.data.noData,false)
-  assert.equal(p.data.view.incomplete,true)
-  assert.equal(p.data.view.allGood,false)
-  assert.equal(p.data.empty,false)
-  analysisService.getMyAdvice=async()=>{throw new Error('网络异常')}
-  await p.refresh()
-  assert.ok(p.data.error)
-  analysisService.getMyAdvice=async()=>({status:'ready',shorts:[],weaks:[],weeks:[{week:1,days:[]},{week:2,days:[]}]})
-  await p.refresh()
-  assert.equal(p.data.error,'')
-  assert.equal(p.data.view.allGood,true)
-  p.switchWeek({detail:{value:1}})
-  assert.equal(p.data.view.activeWeek,1)
+test('waiting, incomplete, ready, retry and TDesign tab events',async()=>{
+ const p=page('advice')
+ const envelope=(status,advice=null)=>({status,advice,reportDate:'2026-11-30',academicYear:'2026—2027',expectedAt:'2026-12-02T00:00:00Z',generatedAt:null})
+ analysisService.getAdviceStatus=async()=>envelope('waiting')
+ await p.refresh()
+ assert.equal(p.data.noData,false);assert.equal(p.data.view,null);assert.equal(p.data.statusTitle,'建议待生成')
+ analysisService.getAdviceStatus=async()=>envelope('incomplete')
+ await p.refresh()
+ assert.equal(p.data.view,null);assert.equal(p.data.statusTitle,'请先补齐成绩')
+ assert.equal(p.data.empty,false)
+ analysisService.getAdviceStatus=async()=>{throw new Error('网络异常')}
+ await p.refresh();assert.ok(p.data.error)
+ analysisService.getAdviceStatus=async()=>envelope('ready',{status:'ready',shorts:[],weaks:[],weeks:[{week:1,days:[]},{week:2,days:[]}]})
+ await p.refresh()
+ assert.equal(p.data.error,'');assert.equal(p.data.view.allGood,true)
+ p.switchWeek({detail:{value:1}})
+ assert.equal(p.data.view.activeWeek,1);assert.deepEqual(p.data.expanded,[0])
+ p.changeExpanded({detail:{value:[]}});assert.deepEqual(p.data.expanded,[])
+ analysisService.getAdviceStatus=async()=>envelope('stale')
+ await p.refresh();assert.equal(p.data.view,null);assert.equal(p.data.statusTitle,'建议待更新')
 })
 test('TDesign registrations and pack exclusions preserve required components',()=>{
   const root=path.resolve(__dirname,'..')

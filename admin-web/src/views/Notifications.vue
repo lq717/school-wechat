@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {refreshInbox} from '../services/inbox-indicators'
-import {onActivated,onDeactivated,reactive,ref,computed} from 'vue'
+import {onActivated,onDeactivated,reactive,ref,computed,watch} from 'vue'
 import {access,schoolAccess} from '../services/auth'
 import {notificationService as api,type Receipt} from '../services/notifications'
 import {managementService} from '../services/management'
@@ -11,7 +11,8 @@ import ResourceError from '../components/ResourceError.vue'
 defineOptions({name:'NotificationsPage'})
 defineEmits<{navigate:[value:string]}>()
 const box=ref('received')
-const manage=computed(()=>box.value==='sent')
+const canManageSent=computed(()=>schoolAccess.value||!!access.value?.permissions.includes('reports.view'))
+const manage=computed(()=>box.value==='sent'&&canManageSent.value)
 const page=ref(1),size=ref(20)
 const {data,loading,error,refresh}=useResource<NoticePage>(()=>api.list(page.value,size.value,manage.value),{items:[] as Notice[],total:0,unread:0})
 const {busy,actionError,run}=useMutation()
@@ -40,11 +41,12 @@ async function publish(){if(!publishing.value)return;if(await run(()=>api.publis
 async function open(notice:Notice){if(manage.value)detail.value=notice;else if(await run(async()=>{detail.value=await api.detail(notice.id)})){await refresh();await refreshInbox()}}
 async function receipts(notice:Notice){receiptNotice.value=notice;receiptPage.value=1;await receiptResource.refresh()}
 onActivated(activate)
+watch(canManageSent,allowed=>{if(!allowed&&box.value==='sent'){box.value='received';page.value=1;void refresh()}})
 onDeactivated(()=>{editing.value=false;publishing.value=null;detail.value=null;receiptNotice.value=null})
 </script>
 <template>
  <div class="page-heading"><div><h1>{{manage?(schoolAccess?'通知管理':'锻炼提醒'):'通知中心'}}</h1><p class="subtitle">{{manage?(schoolAccess?'发布体测安排与政策变更，查看送达及阅读进度':'向本院学生发送锻炼提醒，查看送达及阅读进度'):`查看通知与业务提醒 · ${data.unread||0} 条未读`}}</p></div><t-space><t-button variant="outline" :loading="loading" @click="refresh">刷新</t-button><t-button v-if="manage" @click="edit()">{{schoolAccess?'新建通知':'新建锻炼提醒'}}</t-button></t-space></div>
-<t-radio-group v-model="box" style="margin-bottom:20px" @change="page=1;refresh()"><t-radio-button value="received">{{schoolAccess?'收到的消息':'学校来信'}}</t-radio-button><t-radio-button value="sent">{{schoolAccess?'通知发布':'已发送锻炼提醒'}}</t-radio-button></t-radio-group>
+<t-radio-group v-model="box" style="margin-bottom:20px" @change="page=1;refresh()"><t-radio-button value="received">{{schoolAccess?'收到的消息':'学校来信'}}</t-radio-button><t-radio-button v-if="canManageSent" value="sent">{{schoolAccess?'通知发布':'已发送锻炼提醒'}}</t-radio-button></t-radio-group>
  <ResourceError :error="error||(!editing&&!publishing?actionError:'')" @retry="activate"/>
  <section class="panel">
   <t-table row-key="id" :data="data.items" :columns="columns" :loading="loading">

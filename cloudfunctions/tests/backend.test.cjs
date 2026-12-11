@@ -9,12 +9,8 @@ const {createAuthProvider} = require('./support/auth-provider.cjs')
 const password = 'Test-only-password-123!'
 async function fixture(t) {
   const db = new PGlite()
-  for (const file of ['0001_initial.sql','0002_real_backend.sql','0003_cloudbase_auth.sql','0004_backend_completion.sql','0007_login_attempt_limits.sql'])
-    await db.exec(fs.readFileSync(path.resolve(__dirname, '../../database/migrations', file),'utf8'))
-  await db.exec(fs.readFileSync(path.resolve(__dirname,'../../database/migrations/0006_super_administrator.sql'),'utf8'))
-  await db.exec(fs.readFileSync(path.resolve(__dirname,'../../database/migrations/0008_exempt_application.sql'),'utf8'))
-  await db.exec(fs.readFileSync(path.resolve(__dirname,'../../database/migrations/0008_college_rbac.sql'),'utf8'))
-  await db.exec(fs.readFileSync(path.resolve(__dirname,'../../database/migrations/0009_colleges_session_scope.sql'),'utf8'))
+  const migrations=path.resolve(__dirname,'../../database/migrations')
+  for(const file of fs.readdirSync(migrations).filter(n=>n.endsWith('.sql')).sort())await db.exec(fs.readFileSync(path.join(migrations,file),'utf8'))
   let queue = Promise.resolve()
   const pool = {async connect() {
     const before = queue
@@ -34,8 +30,13 @@ async function fixture(t) {
   await provider.ensureUser({uid,username:'admin',password})
   await db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','test-school','admin',$2)",[account,uid])
   await db.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'administrator')",[account])
+  const systemId=randomUUID()
+  await provider.ensureUser({uid:systemId,username:'system-owner',password})
+  await db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','test-school','system-owner',$2)",[systemId,systemId])
+  await db.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'super_administrator')",[systemId])
+  const system={...await provider.login('system-owner',password),roles:['super_administrator'],access:{level:'system'}}
   t.after(()=>db.close())
-  return {db,backend,provider,pool,roundId,api:(group,action,args=[],accessToken)=>backend.dispatch(group,{action,args,accessToken})}
+  return {db,backend,provider,pool,roundId,system,systemId,api:(group,action,args=[],accessToken)=>backend.dispatch(group,{action,args,accessToken})}
 }
 function ok(result) {
   assert.equal(result.success,true,JSON.stringify(result))
@@ -46,14 +47,14 @@ test('预录期间的管理员停用不能被平台返回覆盖，也不能用�
   const ensure=f.provider.ensureUser
   f.provider.ensureUser=async input=>{
     const row=(await f.db.query('SELECT id,version FROM fitness.accounts WHERE id=$1',[input.uid])).rows[0]
-    ok(await f.api('auth','setAccountDisabled',[row.id,true,row.version],admin.accessToken))
+    ok(await f.api('auth','setAccountDisabled',[row.id,true,row.version],f.system.accessToken))
     return ensure(input)
   }
   const input={username:'race-user',password,role:'checkin_staff'}
-  error(await f.api('auth','provisionAccount',[input],admin.accessToken),'VERSION_CONFLICT')
+  error(await f.api('auth','provisionAccount',[input],f.system.accessToken),'VERSION_CONFLICT')
   assert.equal((await f.db.query("SELECT disabled FROM fitness.accounts WHERE subject='race-user'")).rows[0].disabled,true)
   f.provider.ensureUser=ensure
-  error(await f.api('auth','provisionAccount',[input],admin.accessToken),'CONFLICT')
+  error(await f.api('auth','provisionAccount',[input],f.system.accessToken),'CONFLICT')
 })
 const error = (result,code)=>{assert.equal(result.success,false);assert.equal(result.error.code,code)}
 async function login(f,name='admin',wechat) {
@@ -129,14 +130,13 @@ test('学生预约与成绩、教师场次真正分页，摘要不读成绩明�
  const options=ok(await f.api('admin','getSessionOptionPage',[{page:2,pageSize:20}],admin.accessToken));assert.equal(options.items.length,5)
  error(await f.api('admin','getWorkbenchPage',[{page:1,pageSize:20}],user.accessToken),'FORBIDDEN')
  error(await f.api('appointment','getBookingPage',[{page:1,pageSize:101}],user.accessToken),'INVALID_ARGUMENT')
- const other=randomUUID();await f.db.query("INSERT INTO fitness.students(id,student_no,name,college,class_name) VALUES($1,'000002','其他学生','学院','班级')",[other]);ok(await f.api('auth','provisionAccount',[{username:'000002',password,studentId:other}],admin.accessToken));const second=await login(f,'000002');assert.equal(ok(await f.api('fitness','getReportPage',[{page:1,pageSize:20}],second.accessToken)).total,0)
+ const other=randomUUID();await f.db.query("INSERT INTO fitness.students(id,student_no,name,college,class_name) VALUES($1,'000002','其他学生','学院','班级')",[other]);ok(await f.api('auth','provisionAccount',[{username:'000002',password,studentId:other}],f.system.accessToken));const second=await login(f,'000002');assert.equal(ok(await f.api('fitness','getReportPage',[{page:1,pageSize:20}],second.accessToken)).total,0)
  error(await f.api('appointment','getSlotBrowser',[{page:1,pageSize:20,bookingId:a.items[0].id}],second.accessToken),'NOT_FOUND')
 })
 test('超管代入保持本人认证、目标权限、只读、审计、到期及结束控制',async t=>{
- const f=await fixture(t),owner=await login(f),id=(await f.db.query("SELECT id FROM fitness.accounts WHERE subject='admin'")).rows[0].id
+ const f=await fixture(t),owner=f.system,id=f.systemId,normal=await login(f)
  const staff=ok(await f.api('auth','provisionAccount',[{username:'target-staff',password,role:'checkin_staff'}],owner.accessToken))
- error(await f.api('auth','startImpersonation',[staff.id],owner.accessToken),'FORBIDDEN')
- await f.db.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'super_administrator')",[id])
+ error(await f.api('auth','startImpersonation',[staff.id],normal.accessToken),'FORBIDDEN')
  const view=ok(await f.api('auth','startImpersonation',[staff.id],owner.accessToken))
  const invoke=(group,action,args=[],token=owner.accessToken,impersonationId=view.id)=>f.backend.dispatch(group,{action,args,accessToken:token,impersonationId})
  assert.deepEqual(ok(await invoke('auth','getSession')).roles,['checkin_staff'])
@@ -156,19 +156,17 @@ test('超管代入保持本人认证、目标权限、只读、审计、到期�
  await f.db.query('UPDATE fitness.accounts SET disabled=true WHERE id=$1',[student.id]);error(await invoke('auth','getStudent',[],owner.accessToken,studentView.id),'FORBIDDEN')
  await f.db.query("DELETE FROM fitness.admin_roles WHERE account_id=$1 AND role='super_administrator'",[id]);error(await invoke('auth','getSession',[],owner.accessToken,view.id),'FORBIDDEN')
 })
-test('超管唯一且普通管理员不能停用、重置密码或重新关联超管',async t=>{
- const f=await fixture(t),normal=await login(f)
- const target=ok(await f.api('auth','provisionAccount',[{username:'super-owner',password,role:'administrator'}],normal.accessToken))
- await f.db.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'super_administrator')",[target.id])
- const owner=await login(f,'super-owner');assert(owner.roles.includes('super_administrator'));assert(owner.roles.includes('administrator'))
- const row=(await f.db.query('SELECT version FROM fitness.accounts WHERE id=$1',[target.id])).rows[0]
+
+test('超管唯一且学校不能停用、重置密码或重新关联超管',async t=>{
+ const f=await fixture(t),normal=await login(f),owner=f.system,target=(await f.db.query('SELECT id,cloudbase_uid AS uid,version FROM fitness.accounts WHERE id=$1',[f.systemId])).rows[0]
+ assert.deepEqual(owner.roles,['super_administrator']);assert.equal(owner.access.level,'system')
  let resetCalls=0;f.provider.resetPassword=async()=>{resetCalls++}
- error(await f.api('auth','setAccountDisabled',[target.id,true,row.version],normal.accessToken),'FORBIDDEN')
+ error(await f.api('auth','setAccountDisabled',[target.id,true,target.version],normal.accessToken),'FORBIDDEN')
  error(await f.api('auth','resetPassword',[target.id,password],normal.accessToken),'FORBIDDEN');assert.equal(resetCalls,0)
- error(await f.api('auth','linkAccount',[{accountId:target.id,uid:target.uid,version:row.version}],normal.accessToken),'FORBIDDEN')
+ error(await f.api('auth','linkAccount',[{accountId:target.id,uid:target.uid,version:target.version}],normal.accessToken),'FORBIDDEN')
  assert.equal((await f.db.query('SELECT disabled FROM fitness.accounts WHERE id=$1',[target.id])).rows[0].disabled,false)
- ok(await f.api('auth','linkAccount',[{accountId:target.id,uid:target.uid,version:row.version}],owner.accessToken))
- ok(await f.api('admin','getOverview',[],owner.accessToken))
+ ok(await f.api('auth','linkAccount',[{accountId:target.id,uid:target.uid,version:target.version}],owner.accessToken))
+ error(await f.api('admin','getOverview',[],owner.accessToken),'FORBIDDEN')
  error(await f.api('auth','provisionAccount',[{username:'another-super',password,role:'super_administrator'}],owner.accessToken),'INVALID_ARGUMENT')
  const other=(await f.db.query("SELECT id FROM fitness.accounts WHERE subject='admin'")).rows[0]
  await assert.rejects(f.db.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'super_administrator')",[other.id]),/unique/i)
@@ -201,12 +199,12 @@ test('学院目录新增改名关联授权；场次同时限制学院年级，�
  const other=ok(await f.api('admin','saveCollege',[{name:'另一学院'}],token))
  const ownCollege=ok(await f.api('admin','getColleges',[],token)).find(r=>r.name==='测试学院')
  error(await f.api('admin','saveCollege',[{name:'另一学院'}],token),'CONFLICT')
- const teacher=ok(await f.api('auth','provisionAccount',[{username:'college-scope',password,role:'college_administrator',college:'测试学院',permissions:['students.view']}],token))
+ const teacher=ok(await f.api('auth','provisionAccount',[{username:'college-scope',password,role:'college_administrator',college:'测试学院',permissions:['students.view']}],f.system.accessToken))
  const teacherLogin=await login(f,'college-scope')
  error(await f.api('admin','getColleges',[],teacherLogin.accessToken),'FORBIDDEN')
  error(await f.api('admin','saveCollege',[{name:'越权学院'}],teacherLogin.accessToken),'FORBIDDEN')
  // 新建尚无学生的学院也能分配学院账号。
- ok(await f.api('auth','provisionAccount',[{username:'college-empty',password,role:'college_administrator',college:'另一学院',permissions:[]}],token))
+ ok(await f.api('auth','provisionAccount',[{username:'college-empty',password,role:'college_administrator',college:'另一学院',permissions:[]}],f.system.accessToken))
  const round=ok(await f.api('admin','createRound',[{name:'学院年级限定',academicYear:'2026—2027'}],token))
  const base={...sessionInput(),roundId:round.id,collegeIds:[ownCollege.id],collegeYears:[1]}
  const allowed=ok(await f.api('admin','saveSession',[base],token))
@@ -261,8 +259,8 @@ test('关联UID遵循账号版本，远端查询期间的停用不能被覆盖',
  await f.db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,disabled) VALUES($1,'cloudbase','test-school','link-race',true)",[id])
  await f.provider.ensureUser({uid,username:'link-race',password})
  const original=f.provider.getUser
- f.provider.getUser=async value=>{ok(await f.api('auth','setAccountDisabled',[id,true,1],admin.accessToken));return original(value)}
- error(await f.api('auth','linkAccount',[{accountId:id,uid,version:1}],admin.accessToken),'VERSION_CONFLICT')
+ f.provider.getUser=async value=>{ok(await f.api('auth','setAccountDisabled',[id,true,1],f.system.accessToken));return original(value)}
+ error(await f.api('auth','linkAccount',[{accountId:id,uid,version:1}],f.system.accessToken),'VERSION_CONFLICT')
  const row=(await f.db.query('SELECT disabled,version,cloudbase_uid FROM fitness.accounts WHERE id=$1',[id])).rows[0]
  assert.equal(row.disabled,true);assert.equal(row.version,2);assert.equal(row.cloudbase_uid,null)
 })
@@ -271,12 +269,12 @@ test('关联UID本身不启用停用账号，缺少版本被拒绝，启用须�
  const f=await fixture(t),admin=await login(f),id=randomUUID(),uid=randomUUID()
  await f.db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,disabled) VALUES($1,'cloudbase','test-school','link-disabled',true)",[id])
  await f.provider.ensureUser({uid,username:'link-disabled',password})
- error(await f.api('auth','linkAccount',[{accountId:id,uid}],admin.accessToken),'INVALID_ARGUMENT')
- ok(await f.api('auth','linkAccount',[{accountId:id,uid,version:1}],admin.accessToken))
+ error(await f.api('auth','linkAccount',[{accountId:id,uid}],f.system.accessToken),'INVALID_ARGUMENT')
+ ok(await f.api('auth','linkAccount',[{accountId:id,uid,version:1}],f.system.accessToken))
  const row=(await f.db.query('SELECT disabled,version,cloudbase_uid FROM fitness.accounts WHERE id=$1',[id])).rows[0]
  assert.equal(row.disabled,true);assert.equal(row.cloudbase_uid,uid);assert.equal(row.version,2)
  error(await f.api('auth','login',['link-disabled',password]),'FORBIDDEN')
- ok(await f.api('auth','setAccountDisabled',[id,false,2],admin.accessToken))
+ ok(await f.api('auth','setAccountDisabled',[id,false,2],f.system.accessToken))
  assert.equal(ok(await f.api('auth','login',['link-disabled',password])).uid,uid)
 })
 
@@ -360,7 +358,7 @@ test('成绩分页只返回批次摘要，不装载整批报告',async t=>{
 async function roster(f,adminToken) {
   assert.equal(ok(await f.api('admin','importStudents',[studentCsv],adminToken)),1)
   const students=ok(await f.api('admin','getStudents',[],adminToken))
-  ok(await f.api('auth','provisionAccount',[{username:'000001',password,studentId:students[0].id}],adminToken))
+  ok(await f.api('auth','provisionAccount',[{username:'000001',password,studentId:students[0].id}],f.system.accessToken))
   return students[0]
 }
 test('SQL 后端初始为空，真实密码登录、登出、账号禁用；拒绝伪造身份',async t=>{
@@ -479,14 +477,23 @@ test('签到仅在时段内成功；重复扫码返回原签到，错误凭证�
   error(await f.api('checkin','findCredential',['bad-code'],admin.accessToken),'NOT_FOUND')
   const credential=ok(await f.api('checkin','findCredential',[booking.credential],admin.accessToken))
   assert.equal(credential.status,'checked_in')
+  const shortCode=booking.id.replaceAll('-','').slice(0,10).toUpperCase()
+  assert.equal(ok(await f.api('checkin','findCredential',[shortCode],admin.accessToken)).id,booking.id)
+  assert.equal(ok(await f.api('checkin','findCredential',[shortCode.toLowerCase()],admin.accessToken)).id,booking.id)
+  error(await f.api('checkin','findCredential',[shortCode],student.accessToken),'FORBIDDEN')
   assert.equal(ok(await f.api('admin','getSessions',[],admin.accessToken))[0].checkedIn,1)
+  const compact=shortCode.toLowerCase()+'f'.repeat(22)
+  const collision=[compact.slice(0,8),compact.slice(8,12),compact.slice(12,16),compact.slice(16,20),compact.slice(20)].join('-')
+  await f.db.query("INSERT INTO fitness.bookings(id,student_id,round_id,session_id,status,credential_hash) SELECT $2,student_id,round_id,session_id,'cancelled',$3 FROM fitness.bookings WHERE id=$1",[booking.id,collision,'f'.repeat(64)])
+  error(await f.api('checkin','findCredential',[shortCode],admin.accessToken),'INVALID_ARGUMENT')
+  assert.equal(ok(await f.api('checkin','findCredential',[booking.credential],admin.accessToken)).id,booking.id)
 })
 test('平台密码重置后拒绝旧令牌时，业务接口同步拒绝',async t=>{
   const f=await fixture(t), admin=await login(f)
   await roster(f,admin.accessToken)
   const user=await login(f,'000001')
   const row=(await f.db.query("SELECT id FROM fitness.accounts WHERE subject='000001'")).rows[0]
-  ok(await f.api('auth','resetPassword',[row.id,'New-test-password-456!'],admin.accessToken))
+  ok(await f.api('auth','resetPassword',[row.id,'New-test-password-456!'],f.system.accessToken))
   error(await f.api('auth','getStudent',[],user.accessToken), 'UNAUTHENTICATED')
   const renewed=ok(await f.api('auth','login',['000001','New-test-password-456!']))
   assert.equal(renewed.student.studentNo,'000001')
@@ -509,19 +516,19 @@ test('账号分页查询、停用即时阻断及自我停用保护',async t=>{
   const f=await fixture(t),admin=await login(f)
   await roster(f,admin.accessToken)
   const user=await login(f,'000001')
-  const page=ok(await f.api('auth','getAccounts',[{page:1,pageSize:20,search:'000001'}],admin.accessToken))
+  const page=ok(await f.api('auth','getAccounts',[{page:1,pageSize:20,search:'000001'}],f.system.accessToken))
   assert.equal(page.total,1)
   assert.equal(page.items[0].studentNo,'000001')
   assert.equal(JSON.stringify(page).includes(password),false)
   error(await f.api('auth','getAccounts',[{page:1,pageSize:20}],user.accessToken),'FORBIDDEN')
   const a=page.items[0]
-  ok(await f.api('auth','setAccountDisabled',[a.id,true,a.version],admin.accessToken))
+  ok(await f.api('auth','setAccountDisabled',[a.id,true,a.version],f.system.accessToken))
   error(await f.api('auth','getStudent',[],user.accessToken),'FORBIDDEN')
-  error(await f.api('auth','setAccountDisabled',[a.id,false,a.version],admin.accessToken),'VERSION_CONFLICT')
-  ok(await f.api('auth','setAccountDisabled',[a.id,false,a.version+1],admin.accessToken))
+  error(await f.api('auth','setAccountDisabled',[a.id,false,a.version],f.system.accessToken),'VERSION_CONFLICT')
+  ok(await f.api('auth','setAccountDisabled',[a.id,false,a.version+1],f.system.accessToken))
   assert.equal(ok(await f.api('auth','getStudent',[],user.accessToken)).studentNo,'000001')
-  const me=ok(await f.api('auth','getAccounts',[{page:1,pageSize:20,search:'admin'}],admin.accessToken)).items[0]
-  error(await f.api('auth','setAccountDisabled',[me.id,true,me.version],admin.accessToken),'CONFLICT')
+  const me=ok(await f.api('auth','getAccounts',[{page:1,pageSize:20,search:'system-owner'}],f.system.accessToken)).items[0]
+  error(await f.api('auth','setAccountDisabled',[me.id,true,me.version],f.system.accessToken),'CONFLICT')
 })
 
 test('成绩核分、修订版本、发布保护和原始值审计形成闭环',async t=>{
@@ -534,7 +541,8 @@ test('成绩核分、修订版本、发布保护和原始值审计形成闭环',
   const reportId=batch.records[0].report.id
   const patch={reportId,batchVersion:batch.version,reason:'依据学校核分通知第1号',items:[{id:'pullup',status:'measured',value:0,review:{score:0,bonus:0}}]}
   error(await f.api('admin','reviseReport',[{...patch,reason:''}],admin.accessToken),'INVALID_ARGUMENT')
-  batch=ok(await f.api('admin','reviseReport',[patch],admin.accessToken))
+  batch=ok(await f.api('admin','reviseReport',[{...patch,responseScope:'report'}],admin.accessToken))
+  assert.equal(batch.records.length,1)
   assert.equal(typeof batch.records[0].report.totalScore,'number')
   assert.equal(batch.records[0].report.items.find(x=>x.id==='pullup').scoreSource,'school_review')
   const user=await login(f,'000001')
@@ -613,7 +621,7 @@ test('平台 UID 必须预录关联，不能凭用户名、角色或伪造令牌
  error(await f.api('admin','getStudents',[],outside.accessToken),'FORBIDDEN')
  error(await f.api('auth','login',['unlisted-user',password]),'FORBIDDEN')
  error(await f.api('admin','getStudents',[],'forged-platform-token'),'UNAUTHENTICATED')
- assert.equal((await f.db.query('SELECT * FROM fitness.accounts')).rows.length,1)
+ assert.equal((await f.db.query('SELECT * FROM fitness.accounts')).rows.length,2)
 })
 test('平台刷新令牌轮换，登录态数据来自平台，原本地会话表始终为空',async t=>{
  const f=await fixture(t),admin=await login(f)
@@ -634,12 +642,12 @@ test('远端预录失败时本地账号保持禁用，重试沿用原业务 ID �
  const {BusinessError}=require('../dist/.build/cloudfunctions/core/errors')
  f.provider.ensureUser=async()=>{throw new BusinessError('AUTH_SERVICE_UNAVAILABLE','test-only-network')}
  const input={username:'000001',password,studentId:person.id}
- error(await f.api('auth','provisionAccount',[input],admin.accessToken),'AUTH_SERVICE_UNAVAILABLE')
+ error(await f.api('auth','provisionAccount',[input],f.system.accessToken),'AUTH_SERVICE_UNAVAILABLE')
  const pending=(await f.db.query("SELECT * FROM fitness.accounts WHERE subject='000001'")).rows[0]
  assert.equal(pending.disabled,true)
  assert.equal(pending.cloudbase_uid,null)
  f.provider.ensureUser=ensure
- const result=ok(await f.api('auth','provisionAccount',[input],admin.accessToken))
+ const result=ok(await f.api('auth','provisionAccount',[input],f.system.accessToken))
  assert.equal(result.id,pending.id)
  assert.equal(result.uid,pending.id)
  assert.equal((await f.db.query('SELECT * FROM fitness.password_credentials')).rows.length,0)

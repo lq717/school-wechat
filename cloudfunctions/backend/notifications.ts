@@ -19,6 +19,7 @@ export function createNotifications(pool:SqlPool){return async(actor:Actor,actio
  if(action==='getMessagePage')return read(pool,async c=>{const q=object(args[0]),page=integer(q.page,1,100000),size=integer(q.pageSize,1,100),filter=" FROM fitness.notification_receipts x JOIN fitness.notifications n ON n.id=x.notice_id WHERE x.account_id=$1 AND n.status='published'"+allowed;const counts=(await c.query('SELECT count(*) AS total,count(*) FILTER(WHERE x.read_at IS NULL) AS unread'+filter,[actor.accountId])).rows[0];const rows=(await c.query('SELECT n.*,x.read_at'+filter+' ORDER BY x.delivered_at DESC,n.id LIMIT $2 OFFSET $3',[actor.accountId,size,(page-1)*size])).rows;return {items:rows.map(dto),total:Number(counts.total),unread:Number(counts.unread)}})
  const college=actor.access?.level==='college'?requireCollege(actor):null
  if(!college)administrator(actor)
+ if(college&&['getNotificationPage','getNotificationReceipts','getNotificationTargetPage','saveNotification','publishNotification'].includes(action))requireCollege(actor,'reports.view')
  const manageScope=" n.event_type IS NULL AND "+scope+(college?' AND n.origin_college=$2':'')
  const scopeValues:unknown[]=college?[actor.accountId,college]:[actor.accountId]
  const ownScope=" n.event_type IS NULL AND "+scope+(college?' AND n.origin_college=$3':'')

@@ -2,7 +2,6 @@ import {emitSystemNotice} from './system-events'
 import {randomUUID} from 'node:crypto'
 import {read,transaction,type SqlPool,type SqlClient,type Row} from './sql'
 import {studentId,type Actor} from './models'
-import {isSchool} from '../../shared/access'
 import {object,text,integer,uuid,bad,date} from './validation'
 import {BusinessError} from '../core/errors'
 import type {Feedback} from '../../shared/feedback'
@@ -13,12 +12,10 @@ export function createFeedback(pool:SqlPool){return async(actor:Actor,action:str
  const mine=action.startsWith('getMy')||action==='submitFeedback'||action==='getFeedbackQuota'
  let person:string|undefined
  if(mine){if(actor.roles.length)throw new BusinessError('FORBIDDEN','请使用学生身份提交问题');person=studentId(actor)}
- else if(!isSchool(actor.roles)&&!(actor.roles.includes('college_administrator')&&actor.access?.college))throw new BusinessError('FORBIDDEN','需要管理权限')
+ else if(actor.access?.level!=='school')throw new BusinessError('FORBIDDEN','学生反馈由学校管理员统一受理')
  if(action==='getFeedbackQuota')return read(pool,c=>quota(c,person!))
  const values:unknown[]=mine?[person]:[actor.accountId]
  let filter=mine?' f.student_id=$1':" f.account_id IN (SELECT id FROM fitness.accounts WHERE provider_scope=(SELECT provider_scope FROM fitness.accounts WHERE id=$1))"
- // 学院范围按提交时的学院快照判定：学生转院后旧反馈仍归属原学院，不随当前名单漂移。
- if(!mine&&!isSchool(actor.roles)){values.push(actor.access!.college);filter+=' AND f.college=$2'}
  if(action==='getMyFeedbackPage'||action==='getFeedbackPage')return read(pool,async c=>{
   const q=object(args[0]),page=integer(q.page,1,100000),size=integer(q.pageSize,1,100)
   for(const [field,column] of [['status','status'],['category','category'],['college','college']] as const)if(q[field]){values.push(text(q[field],100));filter+=` AND f.${column}=$${values.length}`}

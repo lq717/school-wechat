@@ -1,0 +1,36 @@
+name: Dependency audit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * 1'
+  pull_request:
+    branches: [develop, main]
+    paths: ['**/package-lock.json', '.github/workflows/dependency-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    name: Audit (${{ matrix.directory }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: [root, admin-web, cloudfunctions]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audit locked dependencies
+        env:
+          DIRECTORY: ${{ matrix.directory }}
+        run: |
+          if [ "$DIRECTORY" != root ]; then cd "$DIRECTORY"; fi
+          npm audit --package-lock-only --audit-level=high --json > audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-audit-${{ matrix.directory }}
+          path: '**/audit.json'
+          retention-days: 7

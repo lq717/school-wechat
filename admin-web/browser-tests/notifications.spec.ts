@@ -5,17 +5,19 @@ async function login(page:Page,username:string,password:string){
  await page.getByPlaceholder('请输入管理员账号').fill(username)
  await page.getByPlaceholder('请输入密码').fill(password)
  await page.getByRole('button',{name:'登录',exact:true}).click()
- await expect(page.getByRole('heading',{name:username==='admin-test'?'工作概览':'本院工作概览',exact:true})).toBeVisible()
+ await expect(page.getByRole('heading',{name:username==='admin-test'?'工作概览':username==='system-test'?'系统管理':'本院工作概览',exact:true})).toBeVisible()
 }
 test('学校编辑发布、学院收件阅读回执、账号分类均经正式后端分页',async({page,request,browser})=>{
  await request.post(base+'/__reset')
  const auth=await request.post(base+'/auth',{data:{action:'login',args:['admin-test','private-test-password']}})
  const token=(await auth.json()).data.accessToken
- async function api(group:string,action:string,args:unknown[]=[]){const r=await request.post(base+'/'+group,{data:{action,args,accessToken:token}});const result=await r.json();expect(result.success,JSON.stringify(result)).toBe(true);return result.data}
+ const system=(await(await request.post(base+'/auth',{data:{action:'login',args:['system-test','System-test-123!']}})).json()).data.accessToken
+ async function api(group:string,action:string,args:unknown[]=[]){const r=await request.post(base+'/'+group,{data:{action,args,accessToken:group==='auth'?system:token}});const result=await r.json();expect(result.success,JSON.stringify(result)).toBe(true);return result.data}
  await api('admin','saveCollege',[{name:'通知学院'}])
  await api('auth','provisionAccount',[{username:'notice-college',password:'Notice-college-123!',role:'college_administrator',college:'通知学院',permissions:[]}])
  await login(page,'admin-test','private-test-password')
- await page.locator('.sidebar').getByText('通知中心',{exact:true}).click()
+ await page.goto('/#notifications')
+ await page.getByText('通知发布',{exact:true}).click()
  await page.getByRole('button',{name:'新建通知',exact:true}).click()
  const editor=page.locator('.t-dialog').filter({has:page.getByText('编辑通知',{exact:true})})
  await editor.locator('input').first().fill('冬季体测安排通知')
@@ -30,7 +32,7 @@ test('学校编辑发布、学院收件阅读回执、账号分类均经正式�
  const context=await browser.newContext(),college=await context.newPage()
  try{
   await login(college,'notice-college','Notice-college-123!')
-  await college.locator('.sidebar').getByText('通知中心',{exact:true}).click()
+  await college.goto('/#notifications')
   await expect(college.getByText('冬季体测安排通知',{exact:true})).toBeVisible()
   await college.getByRole('button',{name:'查看通知',exact:true}).click()
   await expect(college.locator('.notice-body')).toContainText('学校田径场')
@@ -43,7 +45,9 @@ test('学校编辑发布、学院收件阅读回执、账号分类均经正式�
  await expect(receipts).toContainText('notice-college')
  await expect(receipts.locator('tbody')).not.toContainText('未读')
  await receipts.locator('.t-dialog__close').click()
- await page.locator('.sidebar').getByText('账号管理',{exact:true}).click()
+ await page.getByRole('button',{name:'退出登录',exact:true}).click()
+ await login(page,'system-test','System-test-123!')
+ await page.goto('/#accounts')
  await expect(page.locator('.panel tbody')).toContainText('notice-college')
  const response=page.waitForResponse(r=>r.url().endsWith('/auth')&&r.request().postDataJSON()?.action==='getAccounts'&&r.request().postDataJSON()?.args?.[0]?.kind==='students')
  await page.locator('.toolbar .t-select__wrap').click()
