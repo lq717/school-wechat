@@ -7,14 +7,17 @@ const root=path.resolve(__dirname,'../..')
 function page(relative){let definition;global.Component=d=>definition=d;const file=path.join(root,'miniprogram',relative);delete require.cache[require.resolve(file)];require(file);const owner={data:structuredClone(definition.data),setData(value){Object.assign(this.data,value)}};for(const[k,v]of Object.entries(definition.methods))owner[k]=v.bind(owner);return owner}
 test('小程序页面和真实Service经SQL后端跑通登录预约改约取消签到及成绩闭环',async t=>{
  const db=new PGlite();t.after(()=>db.close())
- for(const name of ['0001_initial.sql','0002_real_backend.sql','0003_cloudbase_auth.sql','0004_backend_completion.sql','0006_super_administrator.sql','0007_login_attempt_limits.sql','0008_exempt_application.sql','0008_college_rbac.sql','0009_colleges_session_scope.sql'])await db.exec(fs.readFileSync(path.join(root,'database/migrations',name),'utf8'))
+ const migrations=path.join(root,'database/migrations')
+ for(const name of fs.readdirSync(migrations).filter(name=>/^\d+_.+\.sql$/.test(name)).sort())await db.exec(fs.readFileSync(path.join(migrations,name),'utf8'))
  let queue=Promise.resolve()
  const pool={async connect(){const previous=queue;let release;queue=new Promise(r=>release=r);await previous;return{query:async(sql,values)=>{const r=await db.query(sql,values);return{rows:r.rows,rowCount:r.affectedRows??r.rows.length}},release}}}
  const provider=createAuthProvider(),backend=createBackend(pool,{scope:'mini-sql-local',credentialKey:'ef'.repeat(32)},provider)
- const adminId=randomUUID(),uid=randomUUID(),password='Local-only-password-123!'
+ const adminId=randomUUID(),uid=randomUUID(),studentId=randomUUID(),studentUid=randomUUID(),password='Local-only-password-123!'
  await provider.ensureUser({uid,username:'mini-admin',password})
  await db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','mini-sql-local','mini-admin',$2)",[adminId,uid])
  await db.query("INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,'administrator')",[adminId])
+ await provider.ensureUser({uid:studentUid,username:'mini-student',password})
+ await db.query("INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','mini-sql-local','mini-student',$2)",[studentId,studentUid])
  const previous={wx:global.wx,Component:global.Component,getApp:global.getApp,getCurrentPages:global.getCurrentPages,extension:require.extensions['.ts'],tz:process.env.TZ}
  t.after(()=>{global.wx=previous.wx;global.Component=previous.Component;global.getApp=previous.getApp;global.getCurrentPages=previous.getCurrentPages;require.extensions['.ts']=previous.extension;if(previous.tz===undefined)delete process.env.TZ;else process.env.TZ=previous.tz})
  process.env.TZ='Asia/Shanghai'
@@ -28,7 +31,7 @@ test('小程序页面和真实Service经SQL后端跑通登录预约改约取消�
  await login('admin');assert.equal(navigation.pop(),'/admin/pages/workbench/workbench')
  await adminService.importStudents('学号,姓名,性别,年级,学院,班级\n888800000001,本地闭环学生,男,1,本地测试学院,本地测试班')
  const person=(await adminService.getStudents())[0]
- await callCloud('auth','provisionAccount',[{username:'mini-student',password,studentId:person.id}])
+ await db.query("INSERT INTO fitness.student_bindings(id,account_id,student_id,verification_method) VALUES($1,$2,$3,'test-fixture')",[randomUUID(),studentId,person.id])
  const round=await callCloud('admin','createRound',[{name:'本地闭环轮次',academicYear:'2026—2027'}])
  const day=new Date(Date.now()+32*3600000).toISOString().slice(0,10),input={roundId:round.id,title:'本地闭环场次',date:day,startTime:'09:00',endTime:'10:00',location:'本地测试地点',capacity:2,state:'open',bookingDeadline:day+'T08:00:00+08:00',cancelUntil:day+'T08:30:00+08:00'}
  const a=await adminService.saveSession(input),b=await adminService.saveSession({...input,title:'本地闭环第二场'})
@@ -38,9 +41,11 @@ test('小程序页面和真实Service经SQL后端跑通登录预约改约取消�
  const first=(await appointmentService.getBookings())[0];assert.equal(first.status,'reserved');assert(navigation.pop().includes(first.id))
  await create.submit();assert.equal((await appointmentService.getBookings()).length,1,'原请求号重放不得重复预约');navigation.pop()
  const change=page('pages/booking-confirm/booking-confirm.ts');change.onLoad({id:b.id,bookingId:first.id});await change.refresh();await change.submit();assert.equal(change.data.submitError,'');assert.equal((await appointmentService.getBooking(first.id)).slotId,b.id)
- const detail=page('pages/booking-detail/booking-detail.ts');detail.onLoad({id:first.id});await detail.refresh();detail.ask({currentTarget:{dataset:{action:'cancel'}}});await detail.confirmAction();assert.equal(detail.data.booking.status,'cancelled')
+ const detail=page('pages/booking-detail/booking-detail.ts');detail.onLoad({id:first.id});await detail.refresh()
+ assert.equal(detail.data.booking.cancelRemaining,3);assert.equal(detail.data.checkInDeadlineText,day+' 09:15')
+ detail.ask({currentTarget:{dataset:{action:'cancel'}}});await detail.confirmAction();assert.equal(detail.data.booking.status,'cancelled')
  const again=page('pages/booking-confirm/booking-confirm.ts');again.onLoad({id:b.id});await again.refresh();await again.submit();assert.equal(again.data.submitError,'')
- const reserved=(await appointmentService.getBookings()).find(row=>row.status==='reserved');assert(reserved&&reserved.credential);scanCredential=reserved.credential
+ const reserved=(await appointmentService.getBookings()).find(row=>row.status==='reserved');assert(reserved&&reserved.credential);assert.equal(reserved.cancelRemaining,2);scanCredential=reserved.credential
  await db.query("UPDATE fitness.sessions SET start_at=clock_timestamp()-interval '1 minute',end_at=clock_timestamp()+interval '1 hour',booking_deadline=clock_timestamp()-interval '2 minutes',cancel_until=clock_timestamp()-interval '2 minutes' WHERE id=$1",[b.id])
  await login('admin')
  let session=await adminService.getSession(b.id);session=await adminService.setSessionState(b.id,'closed',session.version)

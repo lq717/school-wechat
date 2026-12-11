@@ -23,6 +23,7 @@ export interface TestSlot {
   statusText: string
   bookingDeadline: string
   checkInDeadline: string
+  backfill?: boolean
 }
 export interface Booking {
   id: string
@@ -35,6 +36,10 @@ export interface Booking {
   statusText: string
   credential: string
   notice: string
+  cancelReason?: 'timeout'
+  cancelRemaining?: number
+  startAt?: string
+  checkInDeadline?: string
   actions: { cancel: boolean; reschedule: boolean; abandon: boolean }
 }
 export interface TestItem {

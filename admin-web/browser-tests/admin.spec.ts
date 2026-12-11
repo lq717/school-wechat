@@ -419,8 +419,9 @@ test('预约签到筛选只有三个唯一选项且结果一致', async ({ page 
     .locator('.t-select-option')
     .filter({ hasText: /^待签到$/ })
     .click()
+  // 赵同学预约的是次日场次，待签到断言不受当天场次的超时规则影响。
   await expect(
-    page.getByRole('row').filter({ hasText: '陈同学' }),
+    page.getByRole('row').filter({ hasText: '赵同学' }),
   ).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: '李同学' })).toHaveCount(
     0,

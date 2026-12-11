@@ -9,12 +9,9 @@ const {createAuthProvider} = require('./support/auth-provider.cjs')
 const password = 'Test-only-password-123!'
 async function fixture(t) {
   const db = new PGlite()
-  for (const file of ['0001_initial.sql','0002_real_backend.sql','0003_cloudbase_auth.sql','0004_backend_completion.sql','0007_login_attempt_limits.sql'])
-    await db.exec(fs.readFileSync(path.resolve(__dirname, '../../database/migrations', file),'utf8'))
-  await db.exec(fs.readFileSync(path.resolve(__dirname,'../../database/migrations/0006_super_administrator.sql'),'utf8'))
-  await db.exec(fs.readFileSync(path.resolve(__dirname,'../../database/migrations/0008_exempt_application.sql'),'utf8'))
-  await db.exec(fs.readFileSync(path.resolve(__dirname,'../../database/migrations/0008_college_rbac.sql'),'utf8'))
-  await db.exec(fs.readFileSync(path.resolve(__dirname,'../../database/migrations/0009_colleges_session_scope.sql'),'utf8'))
+  const migrations = path.resolve(__dirname,'../../database/migrations')
+  for (const file of fs.readdirSync(migrations).filter(name=>/^\d+_.+\.sql$/.test(name)).sort())
+    await db.exec(fs.readFileSync(path.join(migrations,file),'utf8'))
   let queue = Promise.resolve()
   const pool = {async connect() {
     const before = queue

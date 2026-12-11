@@ -3,14 +3,16 @@ import type { Booking, Student } from '../../models/fitness'
 import { identityService } from '../../services/identity.service'
 import { appointmentService } from '../../services/appointment.service'
 import { loadResource, invalidateResource } from '../../utils/resource'
-import { bookingPresentation, updateTime } from '../../utils/booking-view'
+import { bookingPresentation, formatShanghaiDateTime, updateTime } from '../../utils/booking-view'
+import { startRefresh, stopRefresh } from '../../utils/page-refresh'
+import { ServiceError } from '../../services/service-error'
 import { routes } from '../../utils/navigation'
 import {wechatCapabilityService} from '../../services/wechat-capabilities.service'
 import type {SubscriptionScene} from '../../../shared/wechat-capabilities'
 
 const unloadedPages = new WeakSet<object>()
 Component({
-  data: { showSuccess:false,resultPopup:false,capabilityBusy:false,capabilityMessage:'',loading: true, error: '', id: '', booking: null as Booking | null, student: null as Student | null, dialog: false, action: '', busy: false, codePopup:false, usableCode:false, shortCode:'', statusHint:'', codeStatus:'', nextAction:'', updatedAt:'', refreshing:false, refreshError:'' },
+  data: { showSuccess:false,resultPopup:false,capabilityBusy:false,capabilityMessage:'',loading: true, error: '', id: '', booking: null as Booking | null, student: null as Student | null, dialog: false, action: '', busy: false, codePopup:false, usableCode:false, shortCode:'', statusHint:'', codeStatus:'', nextAction:'', updatedAt:'', refreshing:false, refreshError:'', checkInDeadlineText:'' },
   methods: {
     onLoad(query: Record<string, string>) { this.setData({ id: query.id || '',showSuccess:query.result==='reserved',resultPopup:false,capabilityBusy:false,capabilityMessage:'' }) },
     closeResult(){this.setData({resultPopup:false,showSuccess:false})},
@@ -34,15 +36,25 @@ Component({
       }catch(error){if(!unloadedPages.has(this))this.setData({capabilityMessage:error instanceof Error?error.message:'位置获取失败'})}
       finally{if(!unloadedPages.has(this))this.setData({capabilityBusy:false})}
     },
-    onShow() { void this.refresh(); },
-    onHide() { invalidateResource(this);this.setData({codePopup:false}) },
-    onUnload() { unloadedPages.add(this);invalidateResource(this) },
+    onShow() {
+      void this.refresh()
+      startRefresh(this, () => {
+        const booking = this.data.booking
+        if (booking?.status !== 'reserved' || this.data.busy || this.data.refreshing) return
+        const state = bookingPresentation(booking)
+        this.setData({...state, codePopup:state.usableCode && this.data.codePopup})
+        void this.refresh(true)
+      })
+    },
+    onHide() { stopRefresh(this);invalidateResource(this);this.setData({codePopup:false}) },
+    onUnload() { stopRefresh(this);unloadedPages.add(this);invalidateResource(this) },
     async refresh(quiet=false) {
       if (unloadedPages.has(this)) return
       await loadResource(this, () => Promise.all([appointmentService.getBooking(this.data.id), identityService.getStudent()]),
         value => this.setData(value), ([booking, student]) => {
           const state=bookingPresentation(booking)
-          return {booking,student,...state,resultPopup:!!this.data.showSuccess&&booking.status==='reserved',updatedAt:updateTime(),codePopup:state.usableCode && this.data.codePopup}
+          return {booking,student,...state,checkInDeadlineText:booking.checkInDeadline?formatShanghaiDateTime(booking.checkInDeadline):'',
+            resultPopup:!!this.data.showSuccess&&booking.status==='reserved',updatedAt:updateTime(),codePopup:state.usableCode && this.data.codePopup}
         },{silent:quiet===true && !!this.data.booking && !this.data.error})
     },
     openCode() { if(this.data.booking)this.setData(bookingPresentation(this.data.booking)); if(this.data.usableCode) this.setData({codePopup:true}) },
@@ -70,6 +82,12 @@ Component({
         this.applyActionResult(booking)
       } catch (error) {
         if (unloadedPages.has(this)) return
+        if (error instanceof ServiceError && error.code === 'CANCEL_LIMIT_REACHED') {
+          this.setData({dialog:false})
+          wx.showToast({title:error.message,icon:'none'})
+          await this.refresh(true)
+          return
+        }
         try {
           const actual = await appointmentService.getBooking(this.data.id)
           if (unloadedPages.has(this)) return

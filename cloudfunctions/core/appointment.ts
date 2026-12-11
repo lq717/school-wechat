@@ -1,4 +1,5 @@
 import type { BookingRecord, MutationResult, SessionRecord, StudentActor } from '../../shared/booking'
+import { checkInDeadline, studentCancellationLimit } from '../../shared/booking'
 import type { AppointmentCommand } from '../../shared/contracts'
 import type { BookingStore, BookingTransaction, Issuer } from './ports'
 import { BusinessError } from './errors'
@@ -12,8 +13,13 @@ async function session(tx: BookingTransaction, id: string): Promise<SessionRecor
 async function available(tx: BookingTransaction, target: SessionRecord, now: number) {
   if (target.state !== 'open') throw new BusinessError('SESSION_UNAVAILABLE', '场次暂不可预约')
   if(target.bookingOpenAt!==undefined&&now<target.bookingOpenAt)throw new BusinessError('SESSION_UNAVAILABLE','预约尚未开放')
-  if (now >= target.bookingDeadline) throw new BusinessError('BOOKING_DEADLINE_PASSED', '预约已截止')
+  if (now >= target.bookingDeadline) {
+    if (now >= target.endAt || await tx.backfillRemaining(target.id) <= 0)
+      throw new BusinessError('BOOKING_DEADLINE_PASSED', '预约已截止或补位名额已满')
+    return now
+  }
   if (await tx.countOccupied(target.id) >= target.capacity) throw new BusinessError('SESSION_FULL', '场次已约满')
+  return undefined
 }
 function own(booking: BookingRecord | null, actor: StudentActor): BookingRecord {
   // 不向其他学生暴露该预约是否存在。
@@ -50,25 +56,20 @@ export function createAppointmentCore(store: BookingStore, issuer: Issuer) {
         if (command.action === 'createBooking') {
           const active=await tx.findActive(actor.studentId,(await session(tx,command.input.slotId)).roundId)
           await tx.lockSessions([...new Set([command.input.slotId,...(active?[active.sessionId]:[])])].sort())
-          if(active?.status==='reserved'){
-            const expiredSession=await session(tx,active.sessionId),at=await tx.now()
-            if(at>=expiredSession.endAt){
-              await tx.updateBooking({...active,status:'absent',version:active.version+1,updatedAt:at},active.version)
-              await tx.appendEvent({id:issuer.id(),bookingId:active.id,actorId:actor.accountId,action:'absent',fromSessionId:active.sessionId,toSessionId:active.sessionId,occurredAt:at})
-            }
-          }
+          if (active?.status === 'reserved') await tx.expireBooking(active.id)
           const target = await session(tx, command.input.slotId)
           await tx.assertEligible(actor.studentId,target.id)
           now = await tx.now()
           if (await tx.findActive(actor.studentId, target.roundId)) throw new BusinessError('DUPLICATE_BOOKING', '本轮已有有效预约，请改约')
           if(await tx.hasApprovedExemption(actor.studentId,target.roundId))throw new BusinessError('EXEMPT_STATE_CONFLICT','本轮已通过免测，无需预约')
-          await available(tx, target, now)
+          const backfillAt = await available(tx, target, now)
           const issued = issuer.credential()
           credential = issued.value
           booking = {
             id: issuer.id(), studentId: actor.studentId, roundId: target.roundId,
             sessionId: target.id, status: 'reserved', credentialHash: issued.hash,
             version: 1, createdAt: now, updatedAt: now,
+            ...(backfillAt !== undefined ? { backfillAt } : {}),
             ...(issued.encrypted ? { credentialCiphertext: issued.encrypted } : {}),
           }
           await tx.insertBooking(booking)
@@ -84,6 +85,8 @@ export function createAppointmentCore(store: BookingStore, issuer: Issuer) {
           if (booking.status !== 'reserved') throw new BusinessError('BOOKING_STATE_CONFLICT', '当前预约状态不支持此操作')
           const original = await session(tx, booking.sessionId)
           now = await tx.now()
+          if (now >= checkInDeadline(original.startAt, original.endAt, booking.backfillAt))
+            throw new BusinessError('BOOKING_STATE_CONFLICT', '预约已超时取消，请重新预约')
           const priorVersion = booking.version
           fromSessionId = original.id
           if (command.action === 'abandonBooking') {
@@ -93,17 +96,19 @@ export function createAppointmentCore(store: BookingStore, issuer: Issuer) {
           } else {
             if (now >= original.cancelUntil) throw new BusinessError('CANCEL_DEADLINE_PASSED', '取消或改约时间已截止')
             if (command.action === 'cancelBooking') {
-              booking = { ...booking, status: 'cancelled' }
+              if (await tx.countStudentCancellations(actor.studentId, booking.roundId) >= studentCancellationLimit)
+                throw new BusinessError('CANCEL_LIMIT_REACHED', '本轮自主取消预约次数已用完')
+              booking = { ...booking, status: 'cancelled', cancelReason: 'student' }
               eventAction = 'cancel'
             } else {
               const target = await session(tx, targetId)
               await tx.assertEligible(actor.studentId,target.id)
               if (target.id === original.id || target.roundId !== booking.roundId) throw new BusinessError('SESSION_UNAVAILABLE', '请选择本轮其他场次')
               if(await tx.hasApprovedExemption(actor.studentId,target.roundId))throw new BusinessError('EXEMPT_STATE_CONFLICT','本轮已通过免测，无需预约')
-              await available(tx, target, now)
+              const backfillAt = await available(tx, target, now)
               const issued = issuer.credential()
               credential = issued.value
-              booking = { ...booking, sessionId: target.id, credentialHash: issued.hash }
+              booking = { ...booking, sessionId: target.id, credentialHash: issued.hash, backfillAt }
               if (issued.encrypted) booking.credentialCiphertext = issued.encrypted
               eventAction = 'reschedule'
             }

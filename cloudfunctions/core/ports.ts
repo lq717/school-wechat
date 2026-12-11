@@ -18,6 +18,9 @@ export interface BookingTransaction {
   findActive(studentId: string, roundId: string): Promise<BookingRecord | null>
   hasApprovedExemption(studentId: string, roundId: string): Promise<boolean>
   countOccupied(sessionId: string): Promise<number>
+  backfillRemaining(sessionId: string): Promise<number>
+  countStudentCancellations(studentId: string, roundId: string): Promise<number>
+  expireBooking(bookingId: string): Promise<void>
   insertBooking(booking: BookingRecord): Promise<void>
   updateBooking(booking: BookingRecord, expectedVersion: number): Promise<void>
   appendEvent(event: BookingEvent): Promise<void>

@@ -11,12 +11,14 @@ export interface SqlClient {
   release(): void
 }
 export interface SqlPool { connect(): Promise<SqlClient> }
-export const millis = (value: unknown) => value instanceof Date ? value.getTime() : Date.parse(String(value))
+export const millis = (value: unknown) => typeof value === 'number' ? value : value instanceof Date ? value.getTime() : Date.parse(String(value))
 export function bookingRecord(row: Row): BookingRecord {
   return {
     id: String(row.id), studentId: String(row.student_id), roundId: String(row.round_id),
     sessionId: String(row.session_id), status: row.status as BookingRecord['status'],
     credentialHash: String(row.credential_hash), credentialCiphertext: row.credential_ciphertext ? String(row.credential_ciphertext) : undefined,
+    ...(row.backfill_at ? { backfillAt: millis(row.backfill_at) } : {}),
+    ...(row.cancel_reason ? { cancelReason: row.cancel_reason as BookingRecord['cancelReason'] } : {}),
     version: Number(row.version), createdAt: millis(row.created_at), updatedAt: millis(row.updated_at),
   }
 }
@@ -59,8 +61,28 @@ export async function lockStudent(client: SqlClient, id: string) {
   if (!result.rows.length) throw new BusinessError('NOT_FOUND', '学生不存在')
 }
 export async function lockSessions(client: SqlClient, ids: string[]) {
+  // 串行化场次写入，同时允许超时审计为场次外键取得 KEY SHARE 锁。
   for (const id of [...new Set(ids)].sort())
-    await client.query('SELECT id FROM fitness.sessions WHERE id=$1 FOR UPDATE', [id])
+    await client.query('SELECT id FROM fitness.sessions WHERE id=$1 FOR NO KEY UPDATE', [id])
+}
+export async function expireBookings(client: SqlClient, bookingId?: string) {
+  const result = await client.query(`
+    WITH due AS (
+      SELECT b.id,l.checkin_deadline
+      FROM fitness.booking_lifecycle l JOIN fitness.bookings b ON b.id=l.id
+      WHERE b.status='reserved' AND b.version=l.version AND l.effective_cancel_reason='timeout'
+        ${bookingId ? 'AND b.id=$1' : ''}
+      ORDER BY l.checkin_deadline,b.id
+      ${bookingId ? 'FOR UPDATE OF b' : 'LIMIT 1000 FOR UPDATE OF b SKIP LOCKED'}
+    ), expired AS (
+      UPDATE fitness.bookings b SET status='cancelled',cancel_reason='timeout',version=b.version+1,updated_at=due.checkin_deadline
+      FROM due WHERE b.id=due.id
+      RETURNING b.id,b.session_id,b.updated_at
+    )
+    INSERT INTO fitness.booking_events(id,booking_id,action,from_session_id,to_session_id,occurred_at)
+    SELECT gen_random_uuid(),id,'timeout',session_id,session_id,updated_at FROM expired
+  `, bookingId ? [bookingId] : [])
+  return result.rowCount || 0
 }
 export function createPgBookingStore(pool: SqlPool, cipher: { seal(value:string):string; open(value:string):string }): BookingStore {
   return { transaction: work => transaction(pool, async client => {
@@ -103,22 +125,33 @@ export function createPgBookingStore(pool: SqlPool, cipher: { seal(value:string)
         return row ? bookingRecord(row) : null
       },
       async findActive(studentId,roundId) {
-        const row = (await client.query("SELECT * FROM fitness.bookings WHERE student_id=$1 AND round_id=$2 AND status IN ('reserved','checked_in')",[studentId,roundId])).rows[0]
+        const row = (await client.query("SELECT * FROM fitness.bookings WHERE student_id=$1 AND round_id=$2 AND status IN ('reserved','checked_in','entered')",[studentId,roundId])).rows[0]
         return row ? bookingRecord(row) : null
       },
       async hasApprovedExemption(studentId,roundId) {
         return (await client.query("SELECT 1 FROM fitness.exempt_applications WHERE student_id=$1 AND round_id=$2 AND status='approved'",[studentId,roundId])).rows.length>0
       },
       async countOccupied(id) {
-        return Number((await client.query("SELECT count(*) AS n FROM fitness.bookings WHERE session_id=$1 AND status <> 'cancelled'",[id])).rows[0].n)
+        return Number((await client.query('SELECT occupied_count FROM fitness.session_attendance WHERE session_id=$1',[id])).rows[0].occupied_count)
+      },
+      async backfillRemaining(id) {
+        return Number((await client.query('SELECT backfill_remaining FROM fitness.session_attendance WHERE session_id=$1',[id])).rows[0].backfill_remaining)
+      },
+      async countStudentCancellations(studentId, roundId) {
+        return Number((await client.query("SELECT count(*) AS n FROM fitness.bookings WHERE student_id=$1 AND round_id=$2 AND cancel_reason='student'", [studentId,roundId])).rows[0].n)
+      },
+      async expireBooking(id) {
+        await expireBookings(client, id)
       },
       async insertBooking(b) {
-        await client.query('INSERT INTO fitness.bookings(id,student_id,round_id,session_id,status,credential_hash,credential_ciphertext,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-          [b.id,b.studentId,b.roundId,b.sessionId,b.status,b.credentialHash,b.credentialCiphertext,new Date(b.createdAt),new Date(b.updatedAt)])
+        await client.query('INSERT INTO fitness.bookings(id,student_id,round_id,session_id,status,credential_hash,credential_ciphertext,created_at,updated_at,backfill_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+          [b.id,b.studentId,b.roundId,b.sessionId,b.status,b.credentialHash,b.credentialCiphertext,new Date(b.createdAt),new Date(b.updatedAt),
+            b.backfillAt === undefined ? null : new Date(b.backfillAt)])
       },
       async updateBooking(b, expectedVersion) {
-        const result = await client.query('UPDATE fitness.bookings SET session_id=$2,status=$3,credential_hash=$4,credential_ciphertext=$5,version=version+1,updated_at=$6 WHERE id=$1 AND version=$7',
-          [b.id,b.sessionId,b.status,b.credentialHash,b.credentialCiphertext,new Date(b.updatedAt),expectedVersion])
+        const result = await client.query('UPDATE fitness.bookings SET session_id=$2,status=$3,credential_hash=$4,credential_ciphertext=$5,version=version+1,updated_at=$6,backfill_at=$8,cancel_reason=$9 WHERE id=$1 AND version=$7',
+          [b.id,b.sessionId,b.status,b.credentialHash,b.credentialCiphertext,new Date(b.updatedAt),expectedVersion,
+            b.backfillAt === undefined ? null : new Date(b.backfillAt),b.cancelReason])
         if (!result.rowCount) throw new BusinessError('VERSION_CONFLICT','预约已变更，请刷新')
       },
       async appendEvent(e) {

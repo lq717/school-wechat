@@ -1,4 +1,4 @@
-import {transaction,type SqlPool,type SqlClient} from './sql'
+import {expireBookings,transaction,type SqlPool,type SqlClient} from './sql'
 import {emitSystemNotice,studentReceivers} from './system-events'
 import {detectHealthAlerts} from './health-alerts'
 
@@ -13,11 +13,12 @@ export async function notifySessionOpen(c:SqlClient,id:string,actorId:string){
 }
 // Trusted entry for local and production schedulers; no public unauthenticated action.
 export async function runSystemTasks(pool:SqlPool,scope:string){
+ const expiredBookings=await transaction(pool,c=>expireBookings(c))
  return transaction(pool,async c=>{
   const lock=(await c.query('SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS admitted',['system-tasks:'+scope])).rows[0]
-  if(!lock.admitted)return {busy:true}
+  if(!lock.admitted)return {busy:true,expiredBookings}
   const actor=(await c.query("SELECT a.id FROM fitness.accounts a JOIN fitness.admin_roles r ON r.account_id=a.id WHERE a.provider_scope=$1 AND NOT a.disabled AND r.role IN ('administrator','super_administrator') ORDER BY CASE WHEN r.role='administrator' THEN 0 ELSE 1 END,a.id LIMIT 1",[scope])).rows[0]
-  if(!actor)return {skipped:true}
+  if(!actor)return {skipped:true,expiredBookings}
   const actorId=String(actor.id)
   const sessions=(await c.query("SELECT id FROM fitness.sessions WHERE state='open' AND coalesce(booking_open_at,created_at)<=clock_timestamp() AND booking_deadline>clock_timestamp() AND end_at>clock_timestamp() AND NOT EXISTS(SELECT 1 FROM fitness.automation_events e WHERE e.scope=$1 AND e.event_key='session-open:'||fitness.sessions.id::text||':'||coalesce(booking_open_at::text,created_at::text)) ORDER BY start_at,id LIMIT 100",[scope])).rows
   for(const s of sessions)await notifySessionOpen(c,String(s.id),actorId)
@@ -27,6 +28,6 @@ export async function runSystemTasks(pool:SqlPool,scope:string){
    WHERE j.status='ready' AND b.published AND cfg.enabled AND j.config_version=cfg.version AND j.report_version=f.version AND j.published_at=b.published_at
    AND NOT EXISTS(SELECT 1 FROM fitness.automation_events e WHERE e.scope=$1 AND e.event_key='advice:'||j.id::text) ORDER BY j.generated_at,j.id LIMIT 100`,[scope])).rows
   for(const j of ready)await emitSystemNotice(c,{actorId,key:'advice:'+j.id,kind:'advice',title:'个人提升建议已更新',body:'本次体测的个人提升建议已生成，可在成绩页面查看。',destination:{page:'advice',reportId:String(j.report_id),studentId:String(j.student_id)},recipientSql:studentReceivers,values:[j.student_id]})
-  return {sessions:sessions.length,alerts,advice:ready.length}
+  return {sessions:sessions.length,alerts,advice:ready.length,expiredBookings}
  })
 }
