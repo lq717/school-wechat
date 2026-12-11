@@ -38,7 +38,7 @@ export function bookingPresentation(booking: Booking, now = Date.now()) {
   const end=Date.parse(booking.checkInDeadline || booking.date+'T'+times[1]+'+08:00')
   const inWindow=Number.isFinite(start)&&Number.isFinite(end)&&now>=start&&now<end
   const shortCode=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(booking.id)?booking.id.replace(/-/g,'').slice(0,10).toUpperCase():''
-  return {shortCode,statusHint:booking.cancelReason==='timeout'?'未在规定时间内签到，请重新预约。':hints[booking.status],usableCode:booking.status==='reserved' && inWindow,
+  return {shortCode,statusHint:booking.cancelReason==='timeout'?'':hints[booking.status],usableCode:booking.status==='reserved' && inWindow,
     nextAction:booking.status==='completed'?'results':booking.status==='cancelled'?'book':'',
     codeStatus:booking.status==='checked_in'?'已签到，预约码已核验':booking.status==='reserved' ? (now<start?'未到预约时段，预约码暂未生效':'签到时限已到，预约码已失效') : booking.status==='entered'?'已入场，预约码不再展示':booking.status==='completed'?'本次测试已完成，预约码已失效':'本次预约已失效'}
 }

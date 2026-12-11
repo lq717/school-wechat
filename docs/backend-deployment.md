@@ -52,6 +52,8 @@ database/migrations 是权威迁移来源；fitness.schema_migrations 保存项�
 
 发布时先应用 `0020_booking_cancellation`，再更新 `appointment`、`checkin`、`admin` 和现有私有系统任务 `sports-system-worker`。在 `cloudfunctions` 运行 `npm run build -- --system-worker` 可同时打包业务函数和私有任务，正式部署时按现有流程带上公开 CA。系统任务按现有调度周期将超时状态和审计事件写入数据库，每次最多处理 1000 条。后台积压期间，预约状态、签到校验和剩余名额仍按数据库时间生效。可在本地由 `npm run dev:local` 启动并验证，也可在测试环境复用 `cloudfunctions/scripts/system-worker.cjs` 执行一次。
 
+启用系统自动通知中的「预约」规则后，系统任务会把每笔签到超时取消作为一条未读消息送达预约学生。学生打开首页「学校消息」可查看提醒并进入预约页。重复执行任务时同一预约只生成一条提醒，每次最多处理 100 条。
+
 CREDENTIAL_KEY 是32字节十六进制密钥，需备份。预约凭证与完整幂等响应均用 AES-256-GCM 加密；不得随意更换密钥。旧明文幂等响应默认拒绝重放，切换前必须在维护窗口备份后运行 scripts/encrypt-idempotency.cjs，脚本可重复运行，只处理未加密行；不要删除幂等记录来绕过迁移。客户端按平台 UID 和操作保留未确认请求号，确认成功后清理。
 
 ## 运行配置与发布顺序

@@ -69,7 +69,7 @@ export function booking(row: Row, now: number, decrypt: (value:string)=>string):
     ...(remaining!==undefined?{cancelRemaining:remaining}:{}),
     startAt:new Date(start).toISOString(),checkInDeadline:new Date(deadline).toISOString(),
     credential:reserved && row.credential_ciphertext ? decrypt(String(row.credential_ciphertext)) : '',
-    notice:timedOut?'原预约名额已释放。':reserved?'请在签到截止前向现场教师出示预约码。':'请以当前预约状态为准',
+    notice:timedOut?'':reserved?'请在签到截止前向现场教师出示预约码。':'请以当前预约状态为准',
     actions:{cancel:reserved&&before&&remaining!==0,reschedule:reserved&&before,abandon:reserved&&now>=start&&now<deadline}}
 }
 export async function adminBooking(client: SqlClient, row: Row, decrypt?: (value: string) => string, personRow?: Row): Promise<AdminBooking> {

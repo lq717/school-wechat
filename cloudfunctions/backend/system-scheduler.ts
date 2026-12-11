@@ -11,6 +11,31 @@ export async function notifySessionOpen(c:SqlClient,id:string,actorId:string){
  AND (NOT EXISTS(SELECT 1 FROM fitness.session_colleges WHERE session_id=$2) OR p.college IN (SELECT c.name FROM fitness.colleges c JOIN fitness.session_colleges x ON x.college_id=c.id WHERE x.session_id=$2))
  AND NOT EXISTS(SELECT 1 FROM fitness.exempt_applications e WHERE e.student_id=p.id AND e.round_id=$3 AND e.status='approved')`,values:[s.college_years,id,s.round_id]})
 }
+
+async function notifyBookingTimeouts(c:SqlClient,scope:string,actorId:string){
+ const pending=(await c.query(`
+  SELECT b.id,b.student_id,s.title,to_char(s.start_at AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD HH24:MI') AS starts
+  FROM fitness.booking_events e
+  JOIN fitness.bookings b ON b.id=e.booking_id
+  JOIN fitness.sessions s ON s.id=e.to_session_id
+  WHERE e.action='timeout'
+    AND EXISTS (
+      SELECT 1 FROM fitness.student_bindings sb JOIN fitness.accounts a ON a.id=sb.account_id
+      WHERE sb.student_id=b.student_id AND sb.revoked_at IS NULL AND a.provider_scope=$1 AND NOT a.disabled
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM fitness.automation_events sent WHERE sent.scope=$1 AND sent.event_key='booking-timeout:'||b.id::text
+    )
+  ORDER BY e.occurred_at,e.id LIMIT 100`,[scope])).rows
+ for(const row of pending){
+  await emitSystemNotice(c,{
+   actorId,key:'booking-timeout:'+row.id,kind:'booking',title:'体测预约已超时取消',
+   body:`您预约的 ${row.starts}「${row.title}」因未在签到截止前签到已自动取消。请重新预约体测场次。`,
+   destination:{page:'sessions',action:'rebook',studentId:String(row.student_id)},recipientSql:studentReceivers,values:[row.student_id],
+  })
+ }
+}
+
 // Trusted entry for local and production schedulers; no public unauthenticated action.
 export async function runSystemTasks(pool:SqlPool,scope:string){
  const expiredBookings=await transaction(pool,c=>expireBookings(c))
@@ -28,6 +53,7 @@ export async function runSystemTasks(pool:SqlPool,scope:string){
    WHERE j.status='ready' AND b.published AND cfg.enabled AND j.config_version=cfg.version AND j.report_version=f.version AND j.published_at=b.published_at
    AND NOT EXISTS(SELECT 1 FROM fitness.automation_events e WHERE e.scope=$1 AND e.event_key='advice:'||j.id::text) ORDER BY j.generated_at,j.id LIMIT 100`,[scope])).rows
   for(const j of ready)await emitSystemNotice(c,{actorId,key:'advice:'+j.id,kind:'advice',title:'个人提升建议已更新',body:'本次体测的个人提升建议已生成，可在成绩页面查看。',destination:{page:'advice',reportId:String(j.report_id),studentId:String(j.student_id)},recipientSql:studentReceivers,values:[j.student_id]})
+  await notifyBookingTimeouts(c,scope,actorId)
   return {sessions:sessions.length,alerts,advice:ready.length,expiredBookings}
  })
 }

@@ -40,7 +40,7 @@ async function setup(t) {
       await db.query("INSERT INTO fitness.student_bindings(id,account_id,student_id,verification_method) VALUES($1,$2,$3,'test-fixture')",[randomUUID(),id,studentId])
     }
     const {accessToken}=ok(await backend.dispatch('auth',{action:'login',args:[username,password]}))
-    return (action,...args)=>backend.dispatch(staff?'checkin':'appointment',{action,args,accessToken})
+    return (action,...args)=>backend.dispatch(action.startsWith('getMessage')?'auth':staff?'checkin':'appointment',{action,args,accessToken})
   }
   async function round() {
     const id=randomUUID()
@@ -62,6 +62,9 @@ function ok(response) {
 }
 const reserve=(api,slotId)=>api('createBooking',{slotId,requestId:randomUUID()})
 const cancel=(api,id,requestId=randomUUID())=>api('cancelBooking',id,{requestId})
+const startPastDeadline=(db,slotId)=>db.query(`UPDATE fitness.sessions SET start_at=statement_timestamp()-interval '16 minutes',
+  booking_deadline=statement_timestamp()-interval '17 minutes',cancel_until=statement_timestamp()-interval '17 minutes',
+  end_at=statement_timestamp()+interval '40 minutes' WHERE id=$1`,[slotId])
 
 test('自主取消三次后拦截第四次，同请求重放只扣一次，工作人员取消和新轮次独立',async t=>{
   const {db,login,round,slot}=await setup(t)
@@ -106,9 +109,7 @@ test('超时立即释放补位名额，旧码失效，补位可签到且定时�
   const nextSlot=await slot(roundId,Date.now()+240*minute)
   const original=ok(await reserve(student,slotId))
   const originalRow=ok(await staff('findCredential',original.credential))
-  await db.query(`UPDATE fitness.sessions SET start_at=statement_timestamp()-interval '16 minutes',
-    booking_deadline=statement_timestamp()-interval '17 minutes',cancel_until=statement_timestamp()-interval '17 minutes',
-    end_at=statement_timestamp()+interval '40 minutes' WHERE id=$1`,[slotId])
+  await startPastDeadline(db,slotId)
 
   assert.equal((await db.query('SELECT status FROM fitness.bookings WHERE id=$1',[original.id])).rows[0].status,'reserved')
   const expired=ok(await student('getBooking',original.id))
@@ -136,8 +137,26 @@ test('超时立即释放补位名额，旧码失效，补位可签到且定时�
   assert.equal(ok(await staff('changeBooking',backfill.id,'checkin',backfillRow.version)).status,'checked_in')
   assert.equal((await backend.runScheduled()).expiredBookings,1)
   assert.equal((await backend.runScheduled()).expiredBookings,0)
+  const readHome={page:1,pageSize:3}
+  const inbox=ok(await student('getMessagePage',readHome))
+  const notices=inbox.items.filter(item=>item.title==='体测预约已超时取消')
+  assert.equal(notices.length,1)
+  const [notice]=notices
+  assert.equal(notice.readAt,null)
+  assert.equal(notice.destination.page,'sessions')
+  assert.equal(notice.destination.action,'rebook')
+  assert.match(notice.body,/测试场次.*请重新预约/)
+  assert.equal((await other('getMessage',notice.id)).error.code,'NOT_FOUND')
+  assert.ok(ok(await student('getMessage',notice.id)).readAt)
+  assert.equal(ok(await student('getMessagePage',readHome)).unread,inbox.unread-1)
   const events=await db.query("SELECT actor_id FROM fitness.booking_events WHERE action='timeout' AND booking_id=$1",[original.id])
   assert.deepEqual(events.rows,[{actor_id:null}])
   assert.equal((await db.query('SELECT occupied_count::int AS occupied FROM fitness.session_attendance WHERE session_id=$1',[slotId])).rows[0].occupied,1)
-  assert.equal(ok(await reserve(student,nextSlot)).status,'reserved')
+  const renewed=ok(await reserve(student,nextSlot))
+  await startPastDeadline(db,nextSlot)
+  const laterSlot=await slot(roundId,Date.now()+240*minute)
+  assert.equal(ok(await reserve(student,laterSlot)).status,'reserved')
+  assert.equal((await backend.runScheduled()).expiredBookings,0)
+  const receipt=await db.query("SELECT status,recipients FROM fitness.automation_events WHERE event_key=$1",['booking-timeout:'+renewed.id])
+  assert.deepEqual(receipt.rows,[{status:'delivered',recipients:1}])
 })
