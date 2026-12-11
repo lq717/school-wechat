@@ -44,15 +44,16 @@ test('验收L01：单项、学年统计与SQL分页使用真实成绩，学校�
  denied(await f.api(f.a.token,'admin','getStatistics',[{...q,college:'乙学院'}]))
 })
 
-test('验收L03：过期未到原子转未到场，同轮次重新预约；重复请求不重复转状态',async t=>{
+test('验收L03：超时自动取消并释放名额，同轮重新预约只记一次超时事件',async t=>{
  const f=await fixture(t),old=randomUUID(),next=randomUUID(),booking=randomUUID()
  await f.db.query("INSERT INTO fitness.sessions(id,round_id,title,location,start_at,end_at,booking_deadline,cancel_until,capacity,state) VALUES($1,$3,'已结束场次','体育馆',clock_timestamp()-interval '3 hours',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '4 hours',clock_timestamp()-interval '4 hours',10,'open'),($2,$3,'后续场次','体育馆',clock_timestamp()+interval '3 hours',clock_timestamp()+interval '4 hours',clock_timestamp()+interval '2 hours',clock_timestamp()+interval '2 hours',10,'open')",[old,next,f.round])
  await f.db.query("INSERT INTO fitness.bookings(id,student_id,round_id,session_id,status,credential_hash) VALUES($1,$2,$3,$4,'reserved',repeat('a',64))",[booking,f.people[0],f.round,old])
  const args=[{slotId:next,requestId:'late-rebook-1'}]
  const result=ok(await f.api(f.student.token,'appointment','createBooking',args));assert.equal(result.slotId,next)
- assert.equal((await f.db.query('SELECT status FROM fitness.bookings WHERE id=$1',[booking])).rows[0].status,'absent')
+ assert.deepEqual((await f.db.query('SELECT status,cancel_reason FROM fitness.bookings WHERE id=$1',[booking])).rows[0],{status:'cancelled',cancel_reason:'timeout'})
+ assert.equal(Number((await f.db.query('SELECT occupied_count FROM fitness.session_attendance WHERE session_id=$1',[old])).rows[0].occupied_count),0)
  assert.equal(ok(await f.api(f.student.token,'appointment','createBooking',args)).id,result.id)
- assert.equal(Number((await f.db.query("SELECT count(*) AS n FROM fitness.booking_events WHERE booking_id=$1 AND action='absent'",[booking])).rows[0].n),1)
+ assert.equal(Number((await f.db.query("SELECT count(*) AS n FROM fitness.booking_events WHERE booking_id=$1 AND action='timeout'",[booking])).rows[0].n),1)
  denied(await f.api(f.student.token,'appointment','createBooking',[{slotId:next,requestId:'late-rebook-2'}]),'DUPLICATE_BOOKING')
 })
 
