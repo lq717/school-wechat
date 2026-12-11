@@ -38,6 +38,7 @@
       <view class="sheet-row">体测轮次：{{detail.roundName}} · {{detail.academicYear}}</view>
       <view class="sheet-row">申请原因：{{detail.reasonText}}</view>
       <view class="sheet-row">提交时间：{{detail.submittedAt}}</view>
+      <view class="sheet-row" wx:if="{{detail.collegeReviewReason}}">学院意见：{{detail.collegeReviewReason}}</view>
       <view class="sheet-row" wx:if="{{detail.reviewReason}}">审核说明：{{detail.reviewReason}}</view>
 
       <view class="sheet-subtitle">证明材料</view>
@@ -47,9 +48,9 @@
       </view>
       <t-empty wx:if="{{!detail.attachments.length}}" description="无附件" />
 
-      <view wx:if="{{detail.status === 'pending'}}" class="sheet-actions">
+      <view wx:if="{{detail.status === reviewStatus}}" class="sheet-actions">
         <t-button theme="danger" variant="outline" loading="{{reviewing}}" bind:tap="reject">驳回</t-button>
-        <t-button theme="primary" loading="{{reviewing}}" bind:tap="approve">通过</t-button>
+        <t-button theme="primary" loading="{{reviewing}}" bind:tap="approve">{{reviewStatus === 'pending' ? '送学校复审' : '通过'}}</t-button>
       </view>
     </view>
   </t-popup>

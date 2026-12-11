@@ -15,7 +15,9 @@ import type {
   ExemptStatus,
 } from '../../../shared/exemption'
 
-const status = ref<ExemptStatus | 'all'>('pending')
+const schoolReview = computed(() => access.value?.level === 'school')
+const pendingStatus = computed<ExemptStatus>(() => schoolReview.value ? 'pending_school' : 'pending')
+const status = ref<ExemptStatus | 'all'>(pendingStatus.value)
 const search = ref('')
 const current = ref(1)
 const pageSize = 20
@@ -60,15 +62,19 @@ const reviewReason = ref('')
 const busy = ref(false)
 const reviewError = ref('')
 
-const statusOptions: { value: ExemptStatus | 'all'; label: string }[] = [
-  { value: 'pending', label: '待审核' },
+const allStatusOptions: { value: ExemptStatus | 'all'; label: string }[] = [
+  { value: 'pending', label: '待学院审核' },
+  { value: 'pending_school', label: '待学校审核' },
   { value: 'approved', label: '已通过' },
   { value: 'rejected', label: '已驳回' },
   { value: 'all', label: '全部' },
 ]
+const statusOptions = computed(() => schoolReview.value ? allStatusOptions.filter(option => option.value !== 'pending') : allStatusOptions)
+const canReview = computed(() => detail.value?.status === pendingStatus.value && !detailLoading.value)
 
 const statusTheme: Record<string, string> = {
   pending: 'warning',
+  pending_school: 'warning',
   approved: 'success',
   rejected: 'danger',
   withdrawn: 'default',
@@ -135,6 +141,7 @@ async function openDetail(row: ExemptApplication) {
 }
 
 function openReview(approve: boolean) {
+  if (!canReview.value) return
   reviewApprove.value = approve
   reviewReason.value = ''
   reviewError.value = ''
@@ -143,7 +150,7 @@ function openReview(approve: boolean) {
 
 async function submitReview() {
   const application = detail.value
-  if (!application || busy.value) return
+  if (!application || !canReview.value || busy.value) return
   const reason = reviewReason.value.trim()
   if (reason.length < 2) {
     reviewError.value = '请填写至少 2 个字的审核结论说明'
@@ -191,7 +198,7 @@ void refresh()
     <div>
       <h1>免测审核</h1>
       <p class="subtitle">
-        {{access?.college}} · 审核本院免测申请，通过后该轮成绩按60分认定，等级为及格
+        {{ schoolReview ? '复审学院初审通过的申请，终审通过后该轮成绩按 60 分认定' : '审核本院免测申请，学院初审通过后送学校复审' }}
       </p>
     </div>
     <div class="actions">
@@ -288,7 +295,7 @@ void refresh()
     :close-btn="!busy && !reviewVisible"
     :close-on-overlay-click="false"
     :close-on-esc-keydown="!busy && !previewFile && !reviewVisible"
-    :footer="!!detail && detail.status === 'pending' && !detailLoading"
+    :footer="canReview"
     @close="!busy && (detailVisible = false)"
   >
     <t-loading :loading="detailLoading">
@@ -316,6 +323,9 @@ void refresh()
           <t-descriptions-item label="提交时间">{{
             detail.submittedAt
           }}</t-descriptions-item>
+          <t-descriptions-item v-if="detail.collegeReviewReason" label="学院意见">
+            <span class="exemption-long-text">{{ detail.collegeReviewReason }}</span>
+          </t-descriptions-item>
         </t-descriptions>
         <div class="exemption-section-heading">
           <h2>证明材料</h2>
@@ -364,7 +374,7 @@ void refresh()
       </template>
     </t-loading>
     <template #footer
-      ><div class="actions exemption-review-actions">
+      ><div v-if="canReview" class="actions exemption-review-actions">
         <t-button
           theme="danger"
           variant="outline"
@@ -372,7 +382,7 @@ void refresh()
           @click="openReview(false)"
           >驳回申请</t-button
         ><t-button theme="primary" :disabled="busy" @click="openReview(true)"
-          >通过申请</t-button
+          >{{ schoolReview ? '通过申请' : '送学校复审' }}</t-button
         >
       </div></template
     >
@@ -383,9 +393,9 @@ void refresh()
     placement="center"
     :z-index="2400"
     :visible="reviewVisible"
-    :header="reviewApprove ? '通过免测申请' : '驳回免测申请'"
+    :header="reviewApprove ? (schoolReview ? '通过免测申请' : '送学校复审') : '驳回免测申请'"
     :confirm-btn="{
-      content: reviewApprove ? '确认通过' : '确认驳回',
+      content: reviewApprove ? (schoolReview ? '确认通过' : '确认送审') : '确认驳回',
       theme: reviewApprove ? 'primary' : 'danger',
       loading: busy,
     }"
@@ -400,7 +410,7 @@ void refresh()
       :theme="reviewApprove ? 'info' : 'warning'"
       :message="
         reviewApprove
-          ? '通过后，该轮体测将生成 60 分免测成绩，请确认申请材料属实。'
+          ? (schoolReview ? '通过后，该轮体测将生成 60 分免测成绩，请确认申请材料属实。' : '确认后，申请将进入学校复审。')
           : '驳回后，学生可修改材料重新提交。请说明需要补充或修改的内容。'
       "
     />

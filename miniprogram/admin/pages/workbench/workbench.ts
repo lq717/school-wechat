@@ -4,6 +4,7 @@ import { stateText, retire } from '../../view'
 import { invalidateResource } from '../../../utils/resource'
 import { getErrorMessage } from '../../../services/service-error'
 import { authService } from '../../../services/auth.service'
+import { getImpersonation, getPlatformSession } from '../../../services/cloud-client'
 Component({
   data: {
     page:1,total:0,pageSize:20,loading: true,
@@ -13,9 +14,12 @@ Component({
     sessions: [] as (AdminSession & { stateText: string })[],
     counts: { booked: 0, checkedIn: 0 },
     pendingExemptions: 0,
+    canReviewExemptions: false,
   },
   methods: {
     onShow() {
+      const roles = getPlatformSession()?.roles ?? []
+      this.setData({canReviewExemptions:roles.includes('administrator')&&!roles.includes('super_administrator')&&!getImpersonation()})
       void this.refresh()
     },
     onHide(){invalidateResource(this)},
@@ -43,6 +47,7 @@ Component({
       }
     },
     exemptReview() {
+      if (!this.data.canReviewExemptions) return
       wx.navigateTo({ url: '/admin/pages/exempt-review/exempt-review' })
     },
     previous(){if(!this.data.loading&&!this.data.refreshing&&this.data.page>1){this.setData({page:this.data.page-1});void this.refresh()}},

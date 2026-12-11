@@ -1,9 +1,11 @@
 import { teacherExemptService } from '../../services/exempt.service'
 import type { ExemptApplication, ExemptStatus } from '../../../models/exemption'
 import { retire } from '../../view'
+import { getPlatformSession } from '../../../services/cloud-client'
 
 const statusFilters: { value: ExemptStatus | 'all'; label: string }[] = [
-  { value: 'pending', label: '待审核' },
+  { value: 'pending', label: '待学院审核' },
+  { value: 'pending_school', label: '待学校审核' },
   { value: 'approved', label: '已通过' },
   { value: 'rejected', label: '已驳回' },
   { value: 'all', label: '全部' },
@@ -19,6 +21,7 @@ Component({
     pageCount: 1,
     pendingTotal: 0,
     status: 'pending' as ExemptStatus | 'all',
+    reviewStatus: 'pending' as ExemptStatus,
     filters: statusFilters,
     items: [] as ExemptApplication[],
     detail: null as ExemptApplication | null,
@@ -26,7 +29,14 @@ Component({
     reviewing: false,
   },
   methods: {
-    onShow() { void this.refresh() },
+    onShow() {
+      const reviewStatus = getPlatformSession()?.roles?.includes('administrator') ? 'pending_school' : 'pending'
+      if (reviewStatus !== this.data.reviewStatus) {
+        this.setData({reviewStatus,status:reviewStatus,page:1,
+          filters:reviewStatus==='pending_school'?statusFilters.filter(item=>item.value!=='pending'):statusFilters})
+      }
+      void this.refresh()
+    },
     onHide() { retire(this) },
     onUnload() { retire(this) },
     async refresh() {
@@ -106,10 +116,11 @@ Component({
     reject() { void this.review(false) },
     async review(approve: boolean) {
       const detail = this.data.detail
-      if (!detail || this.data.reviewing) return
+      if (!detail || detail.status !== this.data.reviewStatus || this.data.reviewing) return
+      const forwarding = approve && detail.status === 'pending'
       const result = await new Promise<{ confirm: boolean; content: string }>(resolve => {
         wx.showModal({
-          title: approve ? '通过免测申请' : '驳回免测申请',
+          title: forwarding ? '送学校复审' : approve ? '通过免测申请' : '驳回免测申请',
           editable: true,
           placeholderText: approve ? '请填写通过依据（必填）' : '请填写驳回原因（必填）',
           success: res => resolve({ confirm: res.confirm, content: res.content || '' }),
@@ -125,7 +136,7 @@ Component({
       this.setData({ reviewing: true })
       try {
         await teacherExemptService.review({ id: detail.id, approve, reason, version: detail.version })
-        wx.showToast({ title: approve ? '已通过' : '已驳回', icon: 'success' })
+        wx.showToast({ title: forwarding ? '已送学校复审' : approve ? '已通过' : '已驳回', icon: 'success' })
         this.setData({ detailVisible: false, detail: null })
         await this.refresh()
       } catch (error) {

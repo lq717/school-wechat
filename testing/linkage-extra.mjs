@@ -97,8 +97,7 @@ async function fixture() {
       "INSERT INTO fitness.accounts(id,provider,provider_scope,subject,cloudbase_uid) VALUES($1,'cloudbase','linkage-extra',$2,$2)",
       [id, uid])
     if (role) await db.query('INSERT INTO fitness.admin_roles(account_id,role) VALUES($1,$2)', [id, role])
-    // 12-07 起 RBAC 拆分：免测审核等「本院数据」只对学院管理员开放（学校管理员会被
-    // requireCollege 拒绝），所以学院管理员必须在 college_access 里有数据范围。
+    // 学院初审依赖 college_access 中的本院数据范围。
     if (role === 'college_administrator') {
       await db.query(
         'INSERT INTO fitness.college_access(account_id,college,permissions) VALUES($1,$2,$3)',
@@ -172,8 +171,8 @@ async function chainRejectResubmit() {
   try {
     const sid = await f.student('LX003', '被驳回学生', 3)
     const student = await f.account(null, sid)
-    // 免测审核只对学院管理员开放（学校管理员没有本院数据范围）
-    const admin = await f.account('college_administrator')
+    const college = await f.account('college_administrator')
+    const school = await f.account('administrator')
 
     const roundId = randomUUID()
     await f.db.query(
@@ -189,8 +188,11 @@ async function chainRejectResubmit() {
     }]))
     check('学生提交成功', submitted.status === 'pending', submitted.statusText)
 
-    data(await f.api(admin, 'admin', 'reviewExemption', [{
-      id: submitted.id, approve: false, reason: '诊断证明缺少医院盖章', version: submitted.version,
+    const pending = data(await f.api(college, 'admin', 'reviewExemption', [{
+      id: submitted.id, approve: true, reason: '学院初审通过', version: submitted.version,
+    }]))
+    data(await f.api(school, 'admin', 'reviewExemption', [{
+      id: pending.id, approve: false, reason: '诊断证明缺少医院盖章', version: pending.version,
     }]))
 
     const mine = data(await f.api(student, 'appointment', 'getMyExemptions'))
@@ -199,7 +201,7 @@ async function chainRejectResubmit() {
       mine[0] && mine[0].reviewReason)
 
     const resubmitted = data(await f.api(student, 'appointment', 'submitExemption', [{
-      roundId, reasonCode: 'injury', reasonText: '已补充盖章证明', attachments: [attachment],
+      roundId, reasonCode: 'injury', reasonText: '已补充盖章证明', attachments: [attachment], previousApplicationId:submitted.id,
     }]))
     check('驳回后可重新提交', resubmitted.status === 'pending', resubmitted.statusText)
   } catch (e) {
@@ -292,6 +294,7 @@ async function chainExemptFlow() {
     const sid = await f.student('LX007', '免测学生', 3)
     const student = await f.account(null, sid)
     const admin = await f.account('college_administrator')
+    const school = await f.account('administrator')
 
     const roundId = randomUUID(), sessionId = randomUUID(), bookingId = randomUUID()
     await f.db.query(
@@ -320,8 +323,11 @@ async function chainExemptFlow() {
     const pending = data(await f.api(admin, 'admin', 'getExemptionPage', [{ page: 1, pageSize: 10, status: 'pending' }]))
     check('管理端待审数为 1', pending.pendingTotal === 1, `pendingTotal=${pending.pendingTotal}`)
 
-    data(await f.api(admin, 'admin', 'reviewExemption', [{
+    const forwarded = data(await f.api(admin, 'admin', 'reviewExemption', [{
       id: application.id, approve: true, reason: '材料齐全', version: application.version,
+    }]))
+    data(await f.api(school, 'admin', 'reviewExemption', [{
+      id: forwarded.id, approve: true, reason: '学校复审通过', version: forwarded.version,
     }]))
 
     const reports = data(await f.api(student, 'fitness', 'getReports'))

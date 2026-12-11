@@ -23,13 +23,15 @@ const reasons: { value: ExemptReasonCode; label: string }[] = [
 const roundLabel = (round: ExemptRoundOption): string => {
   const suffix = round.hasReport ? '（已有成绩）'
     : round.existingStatus === 'pending' ? '（审核中）'
+      : round.existingStatus === 'pending_school' ? '（学校审核中）'
       : round.existingStatus === 'approved' ? '（已通过）'
         : round.existingStatus === 'withdrawn' ? '（已撤回，可重新申请）' : ''
   return (round.windowOpen===false?'【未开放】':'')+round.roundName + ' · ' + round.academicYear + ' · 第 ' + round.sequence + ' 次' + suffix
 }
 
 interface LocalFile {
-  fileId: string
+  fileId?: string
+  retainedId?: string
   fileName: string
   mime: string
   sizeBytes: number
@@ -109,12 +111,18 @@ const mimeOf = (ext: string): string => {
   return 'image/jpeg'
 }
 
-function presentApplications(items: ExemptApplication[]) {
+function presentApplications(items: ExemptApplication[], rounds: ExemptRoundOption[]) {
+ const seen = new Set<string>()
  return items.map(item => {
+  const round = rounds.find(option => option.roundId === item.roundId)
+  const canRevise = !seen.has(item.roundId) && item.status === 'rejected' && !!round &&
+    !round.hasReport && !round.existingStatus &&
+    (round.windowOpen !== false || (!!item.collegeReviewReason && round.reviewWindowOpen === true))
+  seen.add(item.roundId)
   const date = new Date(item.submittedAt)
   const pad = (v: number) => String(v).padStart(2, '0')
   const submittedText = Number.isNaN(date.getTime()) ? '—' : `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-  return {...item, submittedText}
+  return {...item, submittedText, canRevise}
  })
 }
 const withdrawnOwners = new WeakSet<object>()
@@ -137,6 +145,7 @@ Component({
     student: null as Student | null,
     rounds: [] as ExemptRoundOption[],
     roundId: '',
+    previousApplicationId: '',
     roundOptions: [] as { label: string; value: string }[],
     reasonOptions: reasons.map(item => ({ label: item.label, value: item.value })),
     reasonCode: 'injury' as ExemptReasonCode,
@@ -154,7 +163,13 @@ Component({
       const previous=statusTimers.get(this);if(previous)clearInterval(previous)
       const timer=setInterval(async()=>{
         if(this.data.loading||this.data.uploading||this.data.submitting||this.data.withdrawing||this.data.withdrawDialog||this.isReadOnly())return
-        try{const applications=await exemptService.getMyExemptions();if(statusTimers.get(this)===timer&&!this.data.submitting&&!this.data.uploading)this.setData({applications:presentApplications(applications)})}catch{}
+        try {
+          const [applications, rounds] = await Promise.all([exemptService.getMyExemptions(),exemptService.getExemptRounds()])
+          if (statusTimers.get(this)===timer && !this.data.submitting && !this.data.uploading) {
+            this.setData({ applications:presentApplications(applications,rounds), rounds,
+              roundOptions:rounds.map(round=>({label:roundLabel(round),value:round.roundId})) })
+          }
+        } catch { /* Retain the last successfully loaded progress. */ }
       },20000)
       statusTimers.set(this,timer)
     },
@@ -180,9 +195,9 @@ Component({
         ])
         const available = rounds.find(round => round.windowOpen!==false && !round.existingStatus && !round.hasReport)
         this.setData({
-          loading: false, student, rounds, applications: presentApplications(applications),
+          loading: false, student, rounds, applications: presentApplications(applications,rounds),
           roundOptions: rounds.map(round => ({ label: roundLabel(round), value: round.roundId })),
-          roundId: available ? available.roundId : '',
+          roundId: this.data.previousApplicationId ? this.data.roundId : available?.roundId || '',
         })
       } catch (error) {
         this.setData({ loading: false, error: error instanceof Error ? error.message : '加载失败，请重试' })
@@ -190,6 +205,7 @@ Component({
     },
     isReadOnly() { return this.data.readOnly || !!getImpersonation() },
     selectRound(event: WechatMiniprogram.CustomEvent<{ value: string }>) {
+      if (this.data.previousApplicationId || this.data.submitting || this.isReadOnly()) return
       const value = event.detail.value
       if (typeof value !== 'string' || !value) return
       const round = this.data.rounds.find(item => item.roundId === value)
@@ -201,6 +217,18 @@ Component({
         return
       }
       this.setData({ roundId: value })
+    },
+    reviseApplication(event: WechatMiniprogram.TouchEvent) {
+      if (this.isReadOnly() || this.data.loading || this.data.uploading || this.data.submitting || this.data.withdrawing) return
+      const application = this.data.applications.find(item=>item.id===event.currentTarget.dataset.id && item.canRevise)
+      if (!application) return
+      const files = application.attachments.map(file=>({...file,retainedId:file.id,sizeText:sizeText(file.sizeBytes)}))
+      this.setData({ previousApplicationId:application.id,roundId:application.roundId,reasonCode:application.reasonCode,
+        reasonText:application.reasonText,files,uploadFiles:files.map(file=>({name:file.fileName,size:file.sizeBytes})) })
+      wx.pageScrollTo?.({scrollTop:0,duration:200})
+    },
+    cancelRevision() {
+      this.setData({previousApplicationId:'',roundId:'',reasonCode:'injury',reasonText:'',files:[],uploadFiles:[]})
     },
     selectReason(event: WechatMiniprogram.CustomEvent<{ value: string }>) {
       const value = event.detail.value
@@ -325,16 +353,19 @@ Component({
       }
       this.setData({ submitting: true })
       try {
+        const previousId = this.data.previousApplicationId
         await exemptService.submitExemption({
           roundId: round.roundId,
           reasonCode: this.data.reasonCode,
           reasonText,
-          attachments: this.data.files.map(file => ({
+          attachments: this.data.files.flatMap(file => file.fileId ? [{
             fileId: file.fileId, fileName: file.fileName, mime: file.mime, sizeBytes: file.sizeBytes,
-          })),
+          }] : []),
+          ...(previousId ? { previousApplicationId:previousId,
+            retainedAttachmentIds:this.data.files.flatMap(file=>file.retainedId ? [file.retainedId] : []) } : {}),
         })
         wx.showToast({ title: '已提交，等待审核', icon: 'success' })
-        this.setData({ reasonText: '', files: [], uploadFiles: [], roundId: '' })
+        this.setData({ previousApplicationId:'',reasonText: '', files: [], uploadFiles: [], roundId: '' })
         await this.refresh()
       } catch (error) {
         wx.showToast({ title: error instanceof Error ? error.message : '提交失败', icon: 'none' })

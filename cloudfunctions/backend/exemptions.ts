@@ -23,7 +23,8 @@ import {
 } from '../../shared/exemption'
 
 const reasons: ExemptReasonCode[] = ['injury', 'disability', 'physiological', 'other']
-const statuses: ExemptStatus[] = ['pending', 'approved', 'rejected', 'withdrawn']
+const statuses: ExemptStatus[] = ['pending', 'pending_school', 'approved', 'rejected', 'withdrawn']
+const activeStatuses = "('pending','pending_school','approved')"
 const mimeKinds: Record<string, 'pdf' | 'image'> = {
   'application/pdf': 'pdf',
   'image/jpeg': 'image',
@@ -61,6 +62,7 @@ function toApplication(row: Row, attachments: StoredAttachment[]): ExemptApplica
     reasonCode: row.reason_code as ExemptReasonCode, reasonText: String(row.reason_text),
     status, statusText: exemptStatusLabels[status] || '状态异常',
     reviewReason: row.review_reason ? String(row.review_reason) : '',
+    ...(row.college_review_reason ? { collegeReviewReason: String(row.college_review_reason) } : {}),
     reviewerName: row.reviewer_name ? String(row.reviewer_name) : '',
     reviewedAt: row.reviewed_at ? new Date(millis(row.reviewed_at)).toISOString() : null,
     submittedAt: new Date(millis(row.created_at)).toISOString(),
@@ -126,7 +128,7 @@ function sequenceAllowed(grade: number, sequence: number): boolean {
 interface ParsedFile { fileId: string; fileName: string; mime: string; sizeBytes: number; kind: 'pdf' | 'image' }
 
 function parseFiles(value: unknown, owner: string): ParsedFile[] {
-  if (!Array.isArray(value) || !value.length) bad('请上传医院诊断等证明材料')
+  if (!Array.isArray(value)) bad('请上传医院诊断等证明材料')
   if (value.length > maxFiles) bad('最多上传 ' + maxFiles + ' 个附件')
   return value.map(item => {
     const row = object(item)
@@ -154,7 +156,7 @@ async function roundsFor(c: SqlClient, person: string): Promise<ExemptRoundOptio
   const rounds = (await c.query(
     'SELECT id,name,academic_year_start,sequence FROM fitness.test_rounds ORDER BY academic_year_start DESC,sequence DESC')).rows
   const applications = (await c.query(
-    "SELECT round_id,status FROM fitness.exempt_applications WHERE student_id=$1 AND status IN ('pending','approved')",
+    'SELECT round_id,status FROM fitness.exempt_applications WHERE student_id=$1 AND status IN '+activeStatuses,
     [person])).rows
   const reports = (await c.query(
     "SELECT b.round_id FROM fitness.fitness_reports f JOIN fitness.result_batches b ON b.id=f.batch_id" +
@@ -170,7 +172,8 @@ async function roundsFor(c: SqlClient, person: string): Promise<ExemptRoundOptio
     if (!sequenceAllowed(grade, Number(row.sequence))) continue
     const existing = applied.get(String(row.id))
     result.push({
-      windowOpen:window.available,windowText:new Date(String(window.opens)).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 至 '+new Date(String(window.closes)).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}),
+      windowOpen:window.available,reviewWindowOpen:window.reviewAvailable,
+      windowText:new Date(String(window.opens)).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 至 '+new Date(String(window.closes)).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}),
       roundId: String(row.id), roundName: String(row.name),
       academicYear: academicYearText(Number(row.academic_year_start)),
       sequence: Number(row.sequence) === 2 ? 2 : 1, grade,
@@ -190,6 +193,11 @@ async function submit(c: SqlClient, actor: Actor, input: unknown): Promise<strin
   const reasonText = text(value.reasonText, 500)
   if (reasonText.length < 2) bad('请填写免测说明')
   const files = parseFiles(value.attachments, person)
+  const previousId = value.previousApplicationId === undefined ? null : uuid(value.previousApplicationId)
+  const retained = value.retainedAttachmentIds ?? []
+  if (!Array.isArray(retained) || retained.length + files.length > maxFiles) bad('最多提交 ' + maxFiles + ' 个附件')
+  const retainedIds = new Set(retained.map(uuid))
+  if ((!previousId && retained.length) || retainedIds.size !== retained.length) bad('保留的证明材料无效')
 
   const student = (await c.query('SELECT * FROM fitness.students WHERE id=$1 FOR UPDATE', [person])).rows[0]
   if (!student) throw new BusinessError('NOT_FOUND', '学生信息不存在')
@@ -199,7 +207,23 @@ async function submit(c: SqlClient, actor: Actor, input: unknown): Promise<strin
   }
   const round = (await c.query('SELECT * FROM fitness.test_rounds WHERE id=$1', [roundId])).rows[0]
   if (!round) throw new BusinessError('NOT_FOUND', '体测轮次不存在')
-  await assertExemptWindow(c,roundId)
+  let schoolResubmission = false
+  if (previousId) {
+    const previous = (await c.query(
+      'SELECT id,status,college_reviewed_at FROM fitness.exempt_applications WHERE student_id=$1 AND round_id=$2 ORDER BY created_at DESC,id DESC LIMIT 1',
+      [person, roundId])).rows[0]
+    if (previous?.id !== previousId || previous.status !== 'rejected')
+      throw new BusinessError('EXEMPT_STATE_CONFLICT', '仅可修改该轮次最近一次被驳回的申请')
+    schoolResubmission = !!previous.college_reviewed_at
+    if (retainedIds.size) {
+      const originals = (await attachmentsOf(c, previousId)).filter(file => retainedIds.has(file.id))
+      if (originals.length !== retainedIds.size) bad('保留的证明材料无效')
+      files.push(...originals)
+    }
+  }
+  if (!files.length) bad('请上传医院诊断等证明材料')
+  if (new Set(files.map(file => file.fileId)).size !== files.length) bad('证明材料不能重复')
+  await assertExemptWindow(c,roundId,schoolResubmission)
 
   const start = await currentAcademicYearStart(c)
   if (Number(round.academic_year_start) !== start) {
@@ -211,7 +235,7 @@ async function submit(c: SqlClient, actor: Actor, input: unknown): Promise<strin
   }
 
   const existing = (await c.query(
-    "SELECT status FROM fitness.exempt_applications WHERE student_id=$1 AND round_id=$2 AND status IN ('pending','approved')",
+    'SELECT status FROM fitness.exempt_applications WHERE student_id=$1 AND round_id=$2 AND status IN '+activeStatuses,
     [person, roundId])).rows[0]
   if (existing) {
     throw new BusinessError('EXEMPT_DUPLICATE',
@@ -235,7 +259,7 @@ async function submit(c: SqlClient, actor: Actor, input: unknown): Promise<strin
   }
   await c.query(
     'INSERT INTO fitness.exempt_events(id,application_id,actor_id,action,details) VALUES($1,$2,$3,$4,$5)',
-    [randomUUID(), id, actor.accountId, 'submit', JSON.stringify({ roundId, attachments: files.length })])
+    [randomUUID(), id, actor.accountId, 'submit', JSON.stringify({ roundId, attachments: files.length, ...(previousId ? {previousApplicationId:previousId} : {}) })])
   await detectHealthAlerts(c,actor.accountId,person)
   return id
 }
@@ -324,33 +348,50 @@ async function applyExemptReport(c: SqlClient, actor: Actor, application: Row): 
   await archiveBatch(c,String(batch.id),actor.accountId)
 }
 
-async function review(c: SqlClient, actor: Actor, input: unknown): Promise<string> {
-  const college=requireCollege(actor)
+const reviewCollege = (actor: Actor) => actor.access?.level === 'school' ? null : requireCollege(actor)
+const reviewerScope = (param: string) => `CASE WHEN ${param}::text IS NULL THEN e.college_reviewed_at IS NOT NULL ELSE s.college=${param} END`
+const pendingStatus = (college: string | null) => college === null ? 'pending_school' : 'pending'
+
+async function review(c: SqlClient, actor: Actor, input: unknown, college: string | null): Promise<string> {
   const value = object(input)
   const id = uuid(value.id), version = integer(value.version, 1)
   if (typeof value.approve !== 'boolean') bad()
   const reason = text(value.reason, 500)
   if (reason.length < 2) bad('请填写审核结论说明')
-  if(!(await c.query('SELECT s.id FROM fitness.students s JOIN fitness.exempt_applications e ON e.student_id=s.id WHERE e.id=$1 AND s.college=$2 FOR UPDATE OF s',[id,college])).rows.length)throw new BusinessError('NOT_FOUND','免测申请不存在或不属于本院')
+  const scoped = await c.query(
+    'SELECT s.id FROM fitness.students s JOIN fitness.exempt_applications e ON e.student_id=s.id WHERE e.id=$1 AND '+
+    reviewerScope('$2')+' FOR UPDATE OF s',[id,college])
+  if (!scoped.rows.length) throw new BusinessError('NOT_FOUND','免测申请不存在或不在审核范围内')
   const row = (await c.query('SELECT * FROM fitness.exempt_applications WHERE id=$1 FOR UPDATE', [id])).rows[0]
   if (!row) throw new BusinessError('NOT_FOUND', '免测申请不存在')
   if (Number(row.version) !== version) throw new BusinessError('VERSION_CONFLICT', '申请已更新，请刷新')
-  if (row.status !== 'pending') throw new BusinessError('EXEMPT_STATE_CONFLICT', '该申请已处理')
+  if (row.status !== pendingStatus(college)) throw new BusinessError('EXEMPT_STATE_CONFLICT', '当前阶段不可审核')
   await assertExemptWindow(c,String(row.round_id),true)
-  if (value.approve) await applyExemptReport(c, actor, row)
-  const status = value.approve ? 'approved' : 'rejected'
-  await c.query(
-    'UPDATE fitness.exempt_applications SET status=$2,reviewer_id=$3,reviewed_at=clock_timestamp(),' +
-    'review_reason=$4,version=version+1,updated_at=clock_timestamp() WHERE id=$1',
-    [id, status, actor.accountId, reason])
+  const forwarded = college !== null && value.approve
+  if (forwarded) {
+    await c.query(
+      "UPDATE fitness.exempt_applications SET status='pending_school',college_reviewer_id=$2,"+
+      'college_reviewed_at=clock_timestamp(),college_review_reason=$3,version=version+1,updated_at=clock_timestamp() WHERE id=$1',
+      [id, actor.accountId, reason])
+  } else {
+    if (value.approve) await applyExemptReport(c, actor, row)
+    await c.query(
+      'UPDATE fitness.exempt_applications SET status=$2,reviewer_id=$3,reviewed_at=clock_timestamp(),' +
+      'review_reason=$4,version=version+1,updated_at=clock_timestamp() WHERE id=$1',
+      [id, value.approve ? 'approved' : 'rejected', actor.accountId, reason])
+  }
+  const stage = college === null ? '学校' : '学院'
   await c.query(
     'INSERT INTO fitness.exempt_events(id,application_id,actor_id,action,details) VALUES($1,$2,$3,$4,$5)',
-    [randomUUID(), id, actor.accountId, value.approve ? 'approve' : 'reject', JSON.stringify({ reason })])
-  await emitSystemNotice(c,{actorId:actor.accountId,key:'review:'+id+':'+(version+1),kind:'review',title:'免测申请审核结果',body:'您的免测申请已'+(value.approve?'通过':'驳回')+'。审核说明：'+reason,destination:{page:'exemption',studentId:String(row.student_id)},recipientSql:studentReceivers,values:[row.student_id]})
+    [randomUUID(), id, actor.accountId, forwarded ? 'college_approve' : value.approve ? 'approve' : 'reject',
+      JSON.stringify({ reason, stage: college === null ? 'school' : 'college' })])
+  const result = forwarded ? '已通过学院初审，等待学校审核' : value.approve ? '已通过学校审核' : '被'+stage+'驳回，可修改后重新提交'
+  await emitSystemNotice(c,{actorId:actor.accountId,key:'review:'+id+':'+(version+1),kind:'review',title:'免测申请审核进度',
+    body:'您的免测申请'+result+'。审核说明：'+reason,destination:{page:'exemption',studentId:String(row.student_id)},recipientSql:studentReceivers,values:[row.student_id]})
   return id
 }
 
-async function listPage(c: SqlClient, args: unknown[],college:string): Promise<ExemptPage> {
+async function listPage(c: SqlClient, args: unknown[],college:string | null): Promise<ExemptPage> {
   const q = object(args[0])
   const page = integer(q.page, 1, 100000), pageSize = integer(q.pageSize, 1, 100)
   const status = q.status === undefined || q.status === 'all' ? null : text(q.status, 20)
@@ -358,7 +399,7 @@ async function listPage(c: SqlClient, args: unknown[],college:string): Promise<E
   const search = typeof q.search === 'string' ? q.search.trim().slice(0, 100) : ''
   const filter = " FROM fitness.exempt_applications e JOIN fitness.students s ON s.id=e.student_id" +
     ' JOIN fitness.test_rounds r ON r.id=e.round_id LEFT JOIN fitness.accounts a ON a.id=e.reviewer_id' +
-    " WHERE s.college=$3 AND ($1::text IS NULL OR e.status=$1)" +
+    ' WHERE '+reviewerScope('$3')+' AND ($1::text IS NULL OR e.status=$1)' +
     " AND ($2='' OR position(lower($2) in lower(s.student_no||' '||s.name||' '||s.college))>0)"
   const total = Number((await c.query('SELECT count(*) AS n' + filter, [status, search,college])).rows[0].n)
   const rows = (await c.query(
@@ -368,7 +409,8 @@ async function listPage(c: SqlClient, args: unknown[],college:string): Promise<E
     [status, search,college, pageSize, (page - 1) * pageSize])).rows
   const attachments = await attachmentsBy(c, rows.map(row => String(row.id)))
   const pendingTotal = Number((await c.query(
-    "SELECT count(*) AS n FROM fitness.exempt_applications e JOIN fitness.students s ON s.id=e.student_id WHERE e.status='pending' AND s.college=$1",[college])).rows[0].n)
+    'SELECT count(*) AS n FROM fitness.exempt_applications e JOIN fitness.students s ON s.id=e.student_id WHERE e.status=$2 AND '+reviewerScope('$1'),
+    [college,pendingStatus(college)])).rows[0].n)
   return {
     items: rows.map(row => toApplication(row, attachments.get(String(row.id)) ?? [])),
     total, page, pageSize, pendingTotal,
@@ -382,10 +424,9 @@ async function listMine(c: SqlClient, person: string): Promise<ExemptApplication
   return rows.map(row => toApplication(row, attachments.get(String(row.id)) ?? []))
 }
 
-async function detail(c: SqlClient, id: string, person: string | null,college?:string): Promise<ExemptApplication> {
-  const conditions = person ? ' WHERE e.id=$1 AND e.student_id=$2' : ' WHERE e.id=$1'
-  const values = person ? [id, person] : [id]
-  const row = (await c.query(exemptSelect + conditions+(college?' AND s.college=$'+(values.length+1):''), college?[...values,college]:values)).rows[0]
+async function detail(c: SqlClient, id: string, person: string | null,college: string | null = null): Promise<ExemptApplication> {
+  const conditions = person ? 'e.student_id=$2' : reviewerScope('$2')
+  const row = (await c.query(exemptSelect+' WHERE e.id=$1 AND '+conditions,[id,person ?? college])).rows[0]
   if (!row) throw new BusinessError('NOT_FOUND', '免测申请不存在')
   return toApplication(row, await attachmentsOf(c, id))
 }
@@ -429,14 +470,15 @@ export function createExemptions(pool: SqlPool) {
           })
         case 'getMyExemptions':
           return read(pool, c => listMine(c, studentId(actor)))
-        case 'getExemptionPage':
-          requireCollege(actor)
-          return read(pool, c => listPage(c, args,requireCollege(actor)))
+        case 'getExemptionPage': {
+          const college = reviewCollege(actor)
+          return read(pool, c => listPage(c, args,college))
+        }
         case 'getExemptionDetail': {
-          requireCollege(actor)
+          const college = reviewCollege(actor)
           const id = uuid(args[0])
           const result = await read(pool, async c => {
-            const application = await detail(c, id, null,requireCollege(actor))
+            const application = await detail(c, id, null,college)
             return { application, fileIds: (await attachmentsOf(c, id)).map(a => a.fileId) }
           })
           const urls = await signUrls(result.fileIds)
@@ -449,12 +491,13 @@ export function createExemptions(pool: SqlPool) {
             }),
           }
         }
-        case 'reviewExemption':
-          requireCollege(actor)
+        case 'reviewExemption': {
+          const college = reviewCollege(actor)
           return transaction(pool, async c => {
-            const id = await review(c, actor, args[0])
-            return detail(c, id, null,requireCollege(actor))
+            const id = await review(c, actor, args[0], college)
+            return detail(c, id, null,college)
           })
+        }
         default:
           bad('未知免测操作')
       }

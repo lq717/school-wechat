@@ -1,7 +1,7 @@
 /** 免测申请契约：一次体测（轮次）对应一次整次免测，不按单项拆分。 */
 
 export type ExemptReasonCode = 'injury' | 'disability' | 'physiological' | 'other'
-export type ExemptStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
+export type ExemptStatus = 'pending' | 'pending_school' | 'approved' | 'rejected' | 'withdrawn'
 
 export const exemptReasonLabels: Record<ExemptReasonCode, string> = {
   injury: '运动损伤',
@@ -11,7 +11,8 @@ export const exemptReasonLabels: Record<ExemptReasonCode, string> = {
 }
 
 export const exemptStatusLabels: Record<ExemptStatus, string> = {
-  pending: '待审核',
+  pending: '待学院审核',
+  pending_school: '待学校审核',
   approved: '已通过',
   rejected: '已驳回',
   withdrawn: '已撤回',
@@ -21,6 +22,7 @@ export const exemptStatusLabels: Record<ExemptStatus, string> = {
 export interface ExemptRoundOption {
   windowOpen?:boolean
   windowText?:string
+  reviewWindowOpen?:boolean
   roundId: string
   roundName: string
   academicYear: string
@@ -57,6 +59,7 @@ export interface ExemptApplication {
   status: ExemptStatus
   statusText: string
   reviewReason: string
+  collegeReviewReason?: string
   reviewerName: string
   reviewedAt: string | null
   submittedAt: string
@@ -77,6 +80,8 @@ export interface ExemptSubmitInput {
   reasonCode: ExemptReasonCode
   reasonText: string
   attachments: ExemptFileInput[]
+  previousApplicationId?: string
+  retainedAttachmentIds?: string[]
 }
 
 export interface ExemptWithdrawInput {

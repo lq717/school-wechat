@@ -4,14 +4,27 @@
     <view wx:if="{{readNotice}}" class="service-tip">{{readNotice}}</view>
     <view class="intro">
       <view class="intro-heading"><view class="intro-title">免测申请</view><t-icon name="file-add" size="52rpx" color="#cce8df" /></view>
-      <view class="intro-text">因疾病或身体原因无法参加体测时，请在体测前提交申请并上传医院诊断等证明材料。审核通过后，该轮体测按 60 分认定，成绩等级为及格。</view>
+      <view class="intro-text">因疾病或身体原因无法参加体测时，请提交申请和证明材料。学院初审通过后送学校复审。学校审核通过后，该轮体测按 60 分认定，成绩等级为及格。</view>
+    </view>
+
+    <view wx:if="{{previousApplicationId && !readOnly}}" class="card">
+      <view class="card-title">修改被驳回的申请</view>
+      <view class="card-hint">请根据审核意见修改说明或证明材料，再提交学院审核。</view>
+      <t-button size="small" variant="text" disabled="{{uploading || submitting}}" bind:tap="cancelRevision">退出修改</t-button>
     </view>
 
     <view class="card">
-      <view class="card-title">可申请的体测轮次</view>
-      <t-radio-group value="{{roundId}}" options="{{roundOptions}}" disabled="{{readOnly}}" direction="vertical" bind:change="selectRound" />
-      <view wx:for="{{rounds}}" wx:key="roundId" class="muted">{{item.roundName}}：{{item.windowText}}</view>
-      <t-empty wx:if="{{!rounds.length && !readNotice}}" description="当前没有可申请的体测轮次" />
+      <view class="card-title">{{previousApplicationId ? '本次申请的体测轮次' : '可申请的体测轮次'}}</view>
+      <block wx:if="{{previousApplicationId}}">
+        <block wx:for="{{rounds}}" wx:key="roundId">
+          <view wx:if="{{item.roundId === roundId}}">{{item.roundName}} · {{item.academicYear}}</view>
+        </block>
+      </block>
+      <block wx:else>
+        <t-radio-group value="{{roundId}}" options="{{roundOptions}}" disabled="{{readOnly || submitting}}" direction="vertical" bind:change="selectRound" />
+        <view wx:for="{{rounds}}" wx:key="roundId" class="muted">{{item.roundName}}：{{item.windowText}}</view>
+        <t-empty wx:if="{{!rounds.length && !readNotice}}" description="当前没有可申请的体测轮次" />
+      </block>
     </view>
 
     <view class="card">
@@ -30,7 +43,7 @@
       </view>
     </view>
 
-    <view class="submit-area"><t-button theme="primary" block disabled="{{readOnly || uploading || !rounds.length}}" loading="{{submitting}}" bind:tap="submit">{{readOnly ? '只读查看' : '提交申请'}}</t-button></view>
+    <view class="submit-area"><t-button theme="primary" block disabled="{{readOnly || uploading || !rounds.length}}" loading="{{submitting}}" bind:tap="submit">{{readOnly ? '只读查看' : previousApplicationId ? '重新提交' : '提交申请'}}</t-button></view>
 
     <view class="card">
       <view class="card-title">我的申请</view>
@@ -40,10 +53,14 @@
           <t-tag size="small" variant="light" theme="{{item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'danger' : item.status === 'withdrawn' ? 'default' : 'warning'}}">{{item.statusText}}</t-tag>
         </view>
         <view class="application-meta">{{item.academicYear}} · 提交于 {{item.submittedText}}</view>
-        <view wx:if="{{item.reviewReason}}" class="application-review">审核说明：{{item.reviewReason}}</view>
+        <view wx:if="{{item.collegeReviewReason}}" class="application-review">学院意见：{{item.collegeReviewReason}}</view>
+        <view wx:if="{{item.reviewReason}}" class="application-review">{{item.collegeReviewReason ? '学校意见' : '审核说明'}}：{{item.reviewReason}}</view>
         <view wx:if="{{item.status === 'pending' && !readOnly}}" class="application-actions">
           <text class="application-hint">学院审核中</text>
           <t-button size="small" variant="outline" theme="default" disabled="{{withdrawing || submitting || uploading || loading}}" data-id="{{item.id}}" bind:tap="withdraw" custom-style="margin:0;">撤回申请</t-button>
+        </view>
+        <view wx:if="{{item.canRevise && !readOnly}}" class="application-actions">
+          <t-button size="small" variant="outline" theme="primary" disabled="{{withdrawing || submitting || uploading || loading}}" data-id="{{item.id}}" bind:tap="reviseApplication" custom-style="margin:0;">修改后重提</t-button>
         </view>
       </view>
       <t-empty wx:if="{{!applications.length && !readNotice}}" description="暂无申请记录" />

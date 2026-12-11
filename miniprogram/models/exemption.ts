@@ -4,11 +4,12 @@
  * 项目约定小程序端使用本地 models，改动时两处同步。
  */
 export type ExemptReasonCode = 'injury' | 'disability' | 'physiological' | 'other'
-export type ExemptStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
+export type ExemptStatus = 'pending' | 'pending_school' | 'approved' | 'rejected' | 'withdrawn'
 
 export interface ExemptRoundOption {
   windowOpen?:boolean
   windowText?:string
+  reviewWindowOpen?:boolean
   roundId: string
   roundName: string
   academicYear: string
@@ -42,6 +43,7 @@ export interface ExemptApplication {
   status: ExemptStatus
   statusText: string
   reviewReason: string
+  collegeReviewReason?: string
   reviewerName: string
   reviewedAt: string | null
   submittedAt: string
@@ -61,6 +63,8 @@ export interface ExemptSubmitInput {
   reasonCode: ExemptReasonCode
   reasonText: string
   attachments: ExemptFileInput[]
+  previousApplicationId?: string
+  retainedAttachmentIds?: string[]
 }
 
 export interface ExemptPage {
