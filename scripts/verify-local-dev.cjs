@@ -2,6 +2,8 @@
 const fs=require('node:fs'),assert=require('node:assert/strict')
 const ts=require('../cloudfunctions/node_modules/typescript')
 require.extensions['.ts']=(mod,file)=>mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,file)
+const {backendConfig}=require('../miniprogram/config/backend.ts')
+backendConfig.useLocalInDevtools=true
 const storage=new Map();let cloudCalls=0,requests=0
 global.wx={getSystemInfoSync:()=>({platform:'devtools'}),getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}}),
  getStorageSync:k=>storage.get(k),setStorageSync:(k,v)=>storage.set(k,v),removeStorageSync:k=>storage.delete(k),

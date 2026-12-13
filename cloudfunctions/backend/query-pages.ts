@@ -1,12 +1,12 @@
 import {read,dbNow,type SqlPool} from './sql'
 import {integer,object} from './validation'
-import {booking,bookingSelect,reportSelect,adminSession,sessionSelect} from './models'
+import {booking,bookingSelect,activeBookingFilter,reportSelect,adminSession,sessionSelect} from './models'
 export function createQueryPages(pool:SqlPool,decrypt:(value:string)=>string){
  const query=(value:unknown)=>{const q=object(value);return {page:integer(q.page,1,100000),pageSize:integer(q.pageSize,1,100),status:q.status}}
  return {
  bookings(person:string,value:unknown){const q=query(value);return read(pool,async c=>{
-  const active=q.status==='active',filter=' WHERE b.student_id=$1'+(active?" AND b.status IN ('reserved','checked_in','entered') AND EXISTS(SELECT 1 FROM fitness.sessions live WHERE live.id=b.session_id AND live.end_at>clock_timestamp())":'')
-  const total=Number((await c.query('SELECT count(*) AS n FROM fitness.bookings b'+filter,[person])).rows[0].n)
+  const active=q.status==='active',filter=' WHERE b.student_id=$1'+(active?' AND '+activeBookingFilter+' AND s.end_at>statement_timestamp()':'')
+  const total=Number((await c.query('SELECT count(*) AS n FROM fitness.booking_lifecycle b JOIN fitness.sessions s ON s.id=b.session_id'+filter,[person])).rows[0].n)
   const rows=(await c.query(bookingSelect+filter+' ORDER BY b.created_at DESC,b.id DESC LIMIT $2 OFFSET $3',[person,q.pageSize,(q.page-1)*q.pageSize])).rows,now=await dbNow(c)
   return {...q,total,items:rows.map(r=>booking(r,now,decrypt))}
  })},

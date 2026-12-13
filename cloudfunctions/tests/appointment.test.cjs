@@ -283,3 +283,20 @@ test('规范化请求不受字段顺序影响，版本或绑定改变不能复�
   await rejects(f.core.execute(actor, change('cancelBooking', first.booking.id, 'cancel', {expectedVersion: 2})),
     'IDEMPOTENCY_CONFLICT')
 })
+
+test('预约在开始后恰满 15 分钟时失效，并释放原场次名额', async () => {
+  let now = 0
+  const startAt = 60_000, endAt = startAt + 60 * 60_000
+  const session = {id:'s1',roundId:'r1',startAt,endAt,bookingDeadline:startAt,cancelUntil:startAt,capacity:1,state:'open'}
+  const store = createMemoryStore([session,{...session,id:'s2',startAt:endAt,endAt:endAt+60*60_000,bookingDeadline:endAt}], () => now)
+  const core = createAppointmentCore(store, fixture().issuer)
+  const first = await core.execute(actor, create())
+  now = startAt + 15 * 60_000 - 1
+  await rejects(core.execute(actor, create('s2', 'too-early')), 'DUPLICATE_BOOKING')
+  now += 1
+  await core.execute(actor, create('s2', 'rebook'))
+  assert.equal(store.snapshot().bookings[0].status, 'cancelled')
+  assert.equal(store.snapshot().bookings[0].cancelReason, 'timeout')
+  assert.equal(await store.transaction(tx => tx.backfillRemaining('s1')), 1)
+  assert.equal(store.snapshot().events.filter(event => event.action === 'timeout' && event.bookingId === first.booking.id).length, 1)
+})

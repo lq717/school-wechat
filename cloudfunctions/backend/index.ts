@@ -26,7 +26,7 @@ import {randomUUID} from 'node:crypto'
 import {sessionEligibility} from './colleges'
 import {createSlotBrowser} from './slot-browser'
 import { envelope, object, uuid, academicYear, bad } from './validation'
-import { studentId, booking, bookingSelect, slot, sessionSelect, report, reportSelect } from './models'
+import { studentId, booking, bookingSelect, activeBookingFilter, slot, sessionSelect, report, reportSelect } from './models'
 import type { AuthProvider } from '../../shared/platform-auth'
 export interface BackendConfig { scope: string; credentialKey: string }
 export interface WechatIdentity { appId: string; openId: string }
@@ -121,7 +121,7 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
               const query=!id&&args[0]?object(args[0]):{},values:unknown[]=[person]
               let filter=' WHERE b.student_id=$1'
               if(id){values.push(id);filter+=' AND b.id=$2'}
-              else{if(query.status==='active')filter+=" AND b.status IN ('reserved','checked_in','entered') AND s.end_at>clock_timestamp()";if(query.slotId){values.push(uuid(query.slotId));filter+=' AND b.session_id=$'+values.length}}
+              else{if(query.status==='active')filter+=' AND '+activeBookingFilter+' AND s.end_at>statement_timestamp()';if(query.slotId){values.push(uuid(query.slotId));filter+=' AND b.session_id=$'+values.length}}
               data=await read(pool,async c=>{
                 const rows=(await c.query(bookingSelect+filter+' ORDER BY b.created_at DESC',values)).rows
                 const now=await dbNow(c),result=rows.map(x=>booking(x,now,crypto.open))
@@ -149,7 +149,7 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
               // 从核心结果的快照映射，重放旧 requestId 不会被当前预约状态改写。
               data=await read(pool,async c=>{
                 const s=(await c.query(sessionSelect+' WHERE s.id=$1',[result.booking.sessionId])).rows[0],b=result.booking
-                const dto=booking({...s,id:b.id,status:b.status,session_id:b.sessionId,credential_ciphertext:null},
+                const dto=booking({...s,id:b.id,status:b.status,session_id:b.sessionId,credential_ciphertext:null,backfill_at:b.backfillAt,cancel_reason:b.cancelReason},
                   b.updatedAt,crypto.open)
                 dto.credential=b.status==='reserved'?(result.credential||''):''
                 return dto

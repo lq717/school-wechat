@@ -5,7 +5,7 @@ const {PGlite}=require('@electric-sql/pglite'),ts=require('typescript')
 const {createBackend}=require('../dist/.build/cloudfunctions/backend'),{createAuthProvider}=require('./support/auth-provider.cjs')
 const root=path.resolve(__dirname,'../..')
 function page(relative){let definition;global.Component=d=>definition=d;const file=path.join(root,'miniprogram',relative);delete require.cache[require.resolve(file)];require(file);const owner={data:structuredClone(definition.data),setData(value){Object.assign(this.data,value)}};for(const[k,v]of Object.entries(definition.methods))owner[k]=v.bind(owner);return owner}
-test('小程序页面和真实Service经SQL后端跑通登录预约改约取消签到及成绩闭环',async t=>{
+test('小程序页面和真实Service经SQL后端跑通预约签到、成绩和首页超时通知',async t=>{
  const db=new PGlite();t.after(()=>db.close())
  const migrations=path.join(root,'database/migrations')
  for(const name of fs.readdirSync(migrations).filter(n=>n.endsWith('.sql')).sort())await db.exec(fs.readFileSync(path.join(migrations,name),'utf8'))
@@ -38,15 +38,19 @@ test('小程序页面和真实Service经SQL后端跑通登录预约改约取消�
  const round=await callCloud('admin','createRound',[{name:'本地闭环轮次',academicYear:'2026—2027'}])
  const day=new Date(Date.now()+32*3600000).toISOString().slice(0,10),input={roundId:round.id,title:'本地闭环场次',date:day,startTime:'09:00',endTime:'10:00',location:'本地测试地点',capacity:2,state:'open',bookingDeadline:day+'T08:00:00+08:00',cancelUntil:day+'T08:30:00+08:00'}
  const a=await adminService.saveSession(input),b=await adminService.saveSession({...input,title:'本地闭环第二场'})
+ const timeoutRound=await callCloud('admin','createRound',[{name:'超时测试轮次',academicYear:'2026—2027'}])
+ const timeoutSession=await adminService.saveSession({...input,roundId:timeoutRound.id,title:'超时通知测试场次'})
  await login('student');assert.equal(navigation.pop(),'/pages/index/index')
  const sessions=page('pages/sessions/sessions.ts');await sessions.refresh();assert.equal(sessions.data.error,'');sessions.selectSlot({currentTarget:{dataset:{id:a.id}}});assert(navigation.pop().includes(a.id))
  const create=page('pages/booking-confirm/booking-confirm.ts');create.onLoad({id:a.id});await create.refresh();assert.equal(create.data.cancelUntilText,day+' 08:30');await create.submit();assert.equal(create.data.submitError,'')
  const first=(await appointmentService.getBookings())[0];assert.equal(first.status,'reserved');assert(navigation.pop().includes(first.id))
  await create.submit();assert.equal((await appointmentService.getBookings()).length,1,'原请求号重放不得重复预约');navigation.pop()
  const change=page('pages/booking-confirm/booking-confirm.ts');change.onLoad({id:b.id,bookingId:first.id});await change.refresh();await change.submit();assert.equal(change.data.submitError,'');assert.equal((await appointmentService.getBooking(first.id)).slotId,b.id)
- const detail=page('pages/booking-detail/booking-detail.ts');detail.onLoad({id:first.id});await detail.refresh();detail.ask({currentTarget:{dataset:{action:'cancel'}}});await detail.confirmAction();assert.equal(detail.data.booking.status,'cancelled')
+ const detail=page('pages/booking-detail/booking-detail.ts');detail.onLoad({id:first.id});await detail.refresh()
+ assert.equal(detail.data.booking.cancelRemaining,3);assert.equal(detail.data.checkInDeadlineText,day+' 09:15')
+ detail.ask({currentTarget:{dataset:{action:'cancel'}}});await detail.confirmAction();assert.equal(detail.data.booking.status,'cancelled')
  const again=page('pages/booking-confirm/booking-confirm.ts');again.onLoad({id:b.id});await again.refresh();await again.submit();assert.equal(again.data.submitError,'')
- const reserved=(await appointmentService.getBookings()).find(row=>row.status==='reserved');assert(reserved&&reserved.credential);scanCredential=reserved.credential
+ const reserved=(await appointmentService.getBookings()).find(row=>row.status==='reserved');assert(reserved&&reserved.credential);assert.equal(reserved.cancelRemaining,2);scanCredential=reserved.credential
  await db.query("UPDATE fitness.sessions SET start_at=clock_timestamp()-interval '1 minute',end_at=clock_timestamp()+interval '1 hour',booking_deadline=clock_timestamp()-interval '2 minutes',cancel_until=clock_timestamp()-interval '2 minutes' WHERE id=$1",[b.id])
  await login('admin')
  let session=await adminService.getSession(b.id);session=await adminService.setSessionState(b.id,'closed',session.version)
@@ -60,5 +64,22 @@ test('小程序页面和真实Service经SQL后端跑通登录预约改约取消�
  await login('student');const signed=page('pages/booking-detail/booking-detail.ts');signed.onLoad({id:reserved.id});await signed.refresh();assert.equal(signed.data.booking.status,'checked_in')
  const results=page('pages/results/results.ts');await results.refresh();assert.equal(results.data.error,'');assert.equal(typeof results.data.selected.totalScore,'number')
  const report=page('pages/result-detail/result-detail.ts');report.onLoad({id:results.data.selected.id});await report.refresh();assert.equal(report.data.error,'');assert.equal(report.data.report.items.find(i=>i.id==='sprint').score,100)
+ const timeout=await appointmentService.createBooking({slotId:timeoutSession.id,requestId:randomUUID()})
+ await db.query(`UPDATE fitness.sessions SET start_at=statement_timestamp()-interval '16 minutes',
+  end_at=statement_timestamp()+interval '40 minutes',booking_deadline=statement_timestamp()-interval '17 minutes',
+  cancel_until=statement_timestamp()-interval '17 minutes' WHERE id=$1`,[timeoutSession.id])
+ await backend.runScheduled()
+ const home=page('pages/index/index.ts');await home.refresh()
+ const notice=home.data.messages.find(item=>item.title==='体测预约已超时取消')
+ assert(notice);assert.equal(notice.readAt,null)
+ home.openMessage({currentTarget:{dataset:{id:notice.id}}});assert.equal(navigation.pop(),'/pages/messages/messages?id='+notice.id)
+ const messages=page('pages/messages/messages.ts');messages.onLoad({id:notice.id});await messages.refresh()
+ assert(messages.data.detail.readAt)
+ messages.openContext();assert.equal(navigation.pop(),'/pages/sessions/sessions')
+ const expired=page('pages/booking-detail/booking-detail.ts');expired.onLoad({id:timeout.id});await expired.refresh()
+ assert.equal(expired.data.booking.statusText,'超时取消')
+ assert.equal(expired.data.statusHint,'')
+ assert.equal(expired.data.booking.notice,'')
+ assert.equal(expired.data.nextAction,'book')
  await assert.rejects(callCloud('admin','getOverview'),error=>error.code==='FORBIDDEN')
 })
