@@ -2,7 +2,8 @@ import {notifySessionOpen} from './system-scheduler'
 import {requireCollege} from './access'
 import { randomUUID } from 'node:crypto'
 import { BusinessError } from '../core/errors'
-import { transaction, read, lockSessions, lockStudent, dbNow, type SqlPool, type SqlClient } from './sql'
+import { transaction, read, lockSessions, lockStudent, dbNow, millis, type SqlPool, type SqlClient } from './sql'
+import { checkInDeadline } from '../../shared/booking'
 import { object, text, uuid, integer, timestamp, date, academicYear, bad } from './validation'
 import { administrator, checkinStaff, adminSession, adminBooking, sessionSelect, student, type Actor } from './models'
 import { hash } from './crypto'
@@ -29,7 +30,7 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
     const sessionId=q.sessionId?uuid(q.sessionId):null,search=q.search?text(q.search,100):''
     const attendance=q.attendance||'all'
     if(!['all','pending','signed'].includes(String(attendance)))bad()
-    const filter=" FROM fitness.bookings b JOIN fitness.students s ON s.id=b.student_id WHERE ($1::uuid IS NULL OR b.session_id=$1) AND ($2='' OR s.student_no ILIKE '%'||$2||'%' OR s.name ILIKE '%'||$2||'%' OR b.credential_hash=$4) AND ($3='all' OR ($3='pending' AND b.status='reserved') OR ($3='signed' AND b.status IN ('checked_in','entered','completed','withdrawn')))"
+    const filter=" FROM fitness.booking_lifecycle b JOIN fitness.students s ON s.id=b.student_id WHERE ($1::uuid IS NULL OR b.session_id=$1) AND ($2='' OR s.student_no ILIKE '%'||$2||'%' OR s.name ILIKE '%'||$2||'%' OR b.credential_hash=$4) AND ($3='all' OR ($3='pending' AND b.effective_status='reserved') OR ($3='signed' AND b.effective_status IN ('checked_in','entered','completed','withdrawn')))"
     const params=[sessionId,search,attendance,hash(search)]
     const total=Number((await c.query('SELECT count(*) AS n'+filter,params)).rows[0].n)
     const rows=(await c.query('SELECT b.*'+filter+' ORDER BY b.created_at,b.id LIMIT $5 OFFSET $6',[...params,pageSize,(page-1)*pageSize])).rows
@@ -57,7 +58,7 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
         case 'saveCollege':return colleges.save(actor,args[0])
         case 'getOverview':return read(pool,async c=>{
           const day=(await c.query("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Shanghai')::date::text AS day")).rows[0].day
-          const counts=(await c.query("SELECT coalesce(sum(a.occupied_count),0) AS booked,coalesce(sum(a.checked_in_count),0) AS signed,(SELECT count(*) FROM fitness.bookings b JOIN fitness.sessions x ON x.id=b.session_id WHERE b.status='reserved' AND (x.start_at AT TIME ZONE 'Asia/Shanghai')::date=$1::date) AS pending FROM fitness.sessions s JOIN fitness.session_attendance a ON a.session_id=s.id WHERE (s.start_at AT TIME ZONE 'Asia/Shanghai')::date=$1::date",[day])).rows[0]
+          const counts=(await c.query("SELECT coalesce(sum(a.occupied_count),0) AS booked,coalesce(sum(a.checked_in_count),0) AS signed,(SELECT count(*) FROM fitness.booking_lifecycle b JOIN fitness.sessions x ON x.id=b.session_id WHERE b.effective_status='reserved' AND (x.start_at AT TIME ZONE 'Asia/Shanghai')::date=$1::date) AS pending FROM fitness.sessions s JOIN fitness.session_attendance a ON a.session_id=s.id WHERE (s.start_at AT TIME ZONE 'Asia/Shanghai')::date=$1::date",[day])).rows[0]
           const pendingBatches=Number((await c.query('SELECT count(*) AS n FROM fitness.result_batches WHERE NOT published')).rows[0].n)
           const recent=(await c.query(sessionSelect+" WHERE (s.start_at AT TIME ZONE 'Asia/Shanghai')::date >= $1::date ORDER BY s.start_at,s.id LIMIT 5",[day])).rows.map(adminSession)
           const colleges=(await c.query('SELECT s.college AS name,count(*) AS count FROM fitness.bookings b JOIN fitness.students s ON s.id=b.student_id GROUP BY s.college ORDER BY s.college')).rows.map(r=>({name:String(r.name),count:Number(r.count)}))
@@ -150,7 +151,7 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
             const original=(await c.query('SELECT * FROM fitness.sessions WHERE id=$1 FOR UPDATE',[id])).rows[0]
             if(!original)throw new BusinessError('NOT_FOUND','场次不存在')
             if(Number(original.version)!==integer(args[2]))throw new BusinessError('VERSION_CONFLICT','场次已更新')
-            const count=(await c.query("SELECT count(*) AS total,count(*) FILTER(WHERE status<>'cancelled') AS occupied FROM fitness.bookings WHERE session_id=$1",[id])).rows[0]
+            const count=(await c.query("SELECT count(*) AS total,count(*) FILTER(WHERE effective_status<>'cancelled') AS occupied FROM fitness.booking_lifecycle WHERE session_id=$1",[id])).rows[0]
             if(Number(count.total)&&(Date.parse(String(original.start_at))!==start||Date.parse(String(original.end_at))!==end||original.location!==location))throw new BusinessError('CONFLICT','已有预约，不能修改日期、时段或地点')
             const savedColleges=(await c.query('SELECT college_id FROM fitness.session_colleges WHERE session_id=$1 ORDER BY college_id',[id])).rows.map(r=>r.college_id)
             if(Number(count.occupied)&&(JSON.stringify(savedColleges)!==JSON.stringify(collegeIds)||JSON.stringify([...(original.college_years as number[])].sort())!==JSON.stringify(collegeYears)))throw new BusinessError('CONFLICT','已有学生预约，不能修改学院或年级范围，请新建场次')
@@ -184,7 +185,7 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           return (await sessions(c,id))[0]
         })
         case 'getBookings':return read(pool,async c=>{
-          const rows=(await c.query('SELECT * FROM fitness.bookings'+(args[0]?' WHERE session_id=$1':'')+' ORDER BY created_at DESC',args[0]?[uuid(args[0])]:[])).rows
+          const rows=(await c.query('SELECT * FROM fitness.booking_lifecycle'+(args[0]?' WHERE session_id=$1':'')+' ORDER BY created_at DESC',args[0]?[uuid(args[0])]:[])).rows
           const result=[]
           for(const row of rows)result.push(await adminBooking(c,row,decrypt))
           return result
@@ -195,8 +196,8 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           // A short reference is usable only by authenticated check-in staff.
           // Never choose an arbitrary booking if two UUID prefixes collide.
           const rows=(await c.query(/^[0-9a-f]{10}$/i.test(value)
-            ? "SELECT * FROM fitness.bookings WHERE left(replace(id::text,'-',''),10)=$1 LIMIT 2"
-            : 'SELECT * FROM fitness.bookings WHERE credential_hash=$1',
+            ? "SELECT * FROM fitness.booking_lifecycle WHERE left(replace(id::text,'-',''),10)=$1 LIMIT 2"
+            : 'SELECT * FROM fitness.booking_lifecycle WHERE credential_hash=$1',
             [/^[0-9a-f]{10}$/i.test(value)?value.toLowerCase():hash(value)])).rows
           if(rows.length>1)throw new BusinessError('INVALID_ARGUMENT','预约短码重复，请扫描二维码核验')
           const row=rows[0]
@@ -214,11 +215,13 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           await lockSessions(c,[String(stable.session_id)])
           const row=(await c.query('SELECT * FROM fitness.bookings WHERE id=$1 FOR UPDATE',[id])).rows[0]
           if(operation==='checkin'&&row.status==='checked_in')return adminBooking(c,row,decrypt)
+          if(operation==='checkin'&&row.cancel_reason==='timeout')throw new BusinessError('CHECKIN_OUTSIDE_WINDOW','签到已超时，预约已取消')
           if(Number(row.version)!==version)throw new BusinessError('VERSION_CONFLICT','预约已更新')
           if(row.status!=='reserved')throw new BusinessError('BOOKING_STATE_CONFLICT','当前预约状态不能变更')
           const session=(await c.query('SELECT * FROM fitness.sessions WHERE id=$1',[row.session_id])).rows[0],now=await dbNow(c)
+          const start=millis(session.start_at),deadline=checkInDeadline(start,millis(session.end_at),row.backfill_at?millis(row.backfill_at):undefined)
           if(operation==='checkin'&&session.state!=='open')throw new BusinessError('SESSION_UNAVAILABLE','场次未开放，不能签到')
-          if(operation==='checkin'&&(now<Date.parse(String(session.start_at))||now>=Date.parse(String(session.end_at))))throw new BusinessError('CHECKIN_OUTSIDE_WINDOW','不在预约签到时段内')
+          if(operation==='checkin'&&(now<start||now>=deadline))throw new BusinessError('CHECKIN_OUTSIDE_WINDOW','不在预约签到时段内')
           if(operation==='cancel'&&now>=Date.parse(String(session.cancel_until)))throw new BusinessError('CANCEL_DEADLINE_PASSED','取消时间已截止')
           const updated=(await c.query("UPDATE fitness.bookings SET status=$2,checked_in_at=CASE WHEN $2='checked_in' THEN $3::timestamptz ELSE NULL END,checked_in_by=CASE WHEN $2='checked_in' THEN $4::uuid ELSE NULL END,version=version+1,updated_at=$3 WHERE id=$1 RETURNING *",
             [id,operation==='checkin'?'checked_in':'cancelled',new Date(now),actor.accountId])).rows[0]

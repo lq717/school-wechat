@@ -107,4 +107,5 @@ INSERT INTO fitness.schema_migrations(version) VALUES('0018_health_archives');
 COMMIT;
 
 \ir migrations/0019_acceptance_logic.sql
+\ir migrations/0020_booking_cancellation.sql
 \ir migrations/0021_exemption_school_review.sql

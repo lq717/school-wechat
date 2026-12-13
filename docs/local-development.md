@@ -1,6 +1,6 @@
 # 本地开发与账号
 
-微信开发者工具的桌面模拟器默认连接本机 `http://127.0.0.1:5200`。运行的是现有业务后端、SQL 和本地 PGlite PostgreSQL 引擎，数据与身份来自测试夹具；不需要登录腾讯云，不读取 DATABASE_URL、云端账号密码或云端业务数据。
+当前小程序配置默认连接 CloudBase。要在微信开发者工具的桌面模拟器中联调本地后端，先将 `miniprogram/config/backend.ts` 中的 `useLocalInDevtools` 设为 `true`，再启动本地服务并重新编译小程序。桌面开发版会连接 `http://127.0.0.1:5200`，使用本地 PGlite PostgreSQL 引擎及测试数据。
 
 ## 启动
 
@@ -10,7 +10,7 @@
 npm run dev:local
 ```
 
-脚本先编译后端，再启动回环地址服务，并在忽略的 project.private.config.json 中设置 urlCheck=false，供开发者工具访问本机 HTTP。重新编译小程序后使用下列本地账号；无需删除云端缓存，本地与云端 Token、代入状态和待确认操作请求号已经隔离。若本地服务没启动，会显示启动命令，不会自动回退云端。
+脚本先编译后端，再启动回环地址服务，并在忽略的 project.private.config.json 中设置 urlCheck=false，供开发者工具访问本机 HTTP。重新编译小程序后使用下列本地账号。本地与云端 Token、代入状态和待确认操作请求号各自保存。已启用本地模式的客户端在服务断开时会提示启动命令。
 
 ## 账号
 
@@ -48,4 +48,4 @@ npm run dev:local
 
 2026-12-01 已在 Windows 本机后台启动，日志位于忽略目录 .local-tools/local-dev.stdout.log、local-dev.stderr.log，启动器 PID 记录于 local-dev.pid。以后重新开机执行上述启动命令即可。命令行前台启动时可用 Ctrl+C 结束。
 
-`node scripts/verify-local-dev.cjs` 使用正式小程序 Service 访问本机，验证学生登录、学生隔离、分页预约和成绩明细、场次、免测轮次、教师分页名单、超管视图及角色隔离。当前结果：18 次请求通过，云调用 0。类型检查、50 个页面组件引用及前端回归通过，另覆盖本地服务断开不回退、体验/正式版拒绝本地及令牌隔离。
+`node scripts/verify-local-dev.cjs` 在验证进程内启用本地模式，通过正式小程序 Service 验证学生登录、分页预约、成绩、教师签到工作台和角色隔离。可直接用此命令验证本地服务，微信开发者工具的环境选择由小程序配置决定。
