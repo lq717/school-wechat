@@ -1,0 +1,40 @@
+{
+  "marker": "LSNU-CONCURRENCY-20261128",
+  "testedAt": "2026-11-28T12:34:25.634Z",
+  "maximumParallelRequests": 2,
+  "checks": [
+    {
+      "name": "last_seat_one_success_one_full",
+      "reconciledAfterReadOnlyCheck": true
+    },
+    {
+      "name": "parallel_same_request_returns_same_booking_and_credential",
+      "elapsedMs": 303
+    },
+    {
+      "name": "same_request_different_payload_rejected"
+    },
+    {
+      "name": "full_target_reschedule_preserves_original_and_capacity"
+    },
+    {
+      "name": "parallel_cancel_releases_exactly_one_seat",
+      "elapsedMs": 262
+    },
+    {
+      "name": "reschedule_moves_booking_and_releases_original_seat"
+    },
+    {
+      "name": "bidirectional_full_reschedules_rejected_without_capacity_change",
+      "elapsedMs": 238
+    },
+    {
+      "name": "same_student_concurrent_sessions_one_active_booking",
+      "elapsedMs": 413
+    }
+  ],
+  "finished": true,
+  "testSessionsClosed": true,
+  "stressTest": false,
+  "defaultConcurrencyQuotaUnchanged": true
+}

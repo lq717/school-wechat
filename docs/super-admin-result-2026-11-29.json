@@ -1,0 +1,8 @@
+{
+  "username": "lsnu_admin",
+  "checks": [
+    "native_developer_wechat_password_login_and_super_admin_workbench",
+    "hosted_web_real_login_and_owner_super_administrator_label",
+    "auth_active_original_environment_tls_pool_network_role_logs_preserved"
+  ]
+}

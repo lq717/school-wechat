@@ -16,9 +16,14 @@ if (caFlag >= 0) {
     if (!cert.ca || Date.now() < Date.parse(cert.validFrom) || Date.now() > Date.parse(cert.validTo)) throw new Error('CA 类型或有效期无效')
   }
 }
-for (const name of ['auth', 'appointment', 'checkin', 'fitness', 'admin']) {
+const functions = ['auth', 'appointment', 'checkin', 'fitness', 'admin']
+const worker = 'sports-system-worker'
+if (process.argv.includes('--system-worker')) functions.push(worker)
+for (const name of functions) {
   const target = path.join(root, 'dist', name)
-  if (!fs.existsSync(path.join(compiled, 'cloudfunctions', name, 'index.js'))) {
+  const isWorker = name === worker
+  const compiledEntry = isWorker ? path.join('cloudfunctions', 'backend', 'system-scheduler.js') : path.join('cloudfunctions', name, 'index.js')
+  if (!fs.existsSync(path.join(compiled, compiledEntry))) {
     throw new Error('缺少编译入口：' + name + '，请先完成 TypeScript 编译')
   }
   const distRoot = path.resolve(root, 'dist')
@@ -30,13 +35,17 @@ for (const name of ['auth', 'appointment', 'checkin', 'fitness', 'admin']) {
     fs.writeFileSync(path.join(target, 'certs', 'ca.pem'), ca)
   }
   const runtime = path.join(target, '_compiled')
-  for (const relative of ['shared', 'miniprogram', path.join('cloudfunctions', 'core'), path.join('cloudfunctions', 'backend'), path.join('cloudfunctions', name)]) {
+  const directories = ['shared', 'miniprogram', path.join('cloudfunctions', 'core'), path.join('cloudfunctions', 'backend')]
+  if (!isWorker) directories.push(path.join('cloudfunctions', name))
+  for (const relative of directories) {
     fs.cpSync(path.join(compiled, relative), path.join(runtime, relative), { recursive: true })
   }
-  fs.writeFileSync(path.join(target, 'index.js'),
-    "module.exports = require('./_compiled/cloudfunctions/" + name + "/index.js')\n")
+  const entryPath = path.join(target, 'index.js')
+  if (isWorker) fs.copyFileSync(path.join(root, 'diagnostics', 'system-tasks', 'index.cjs'), entryPath)
+  else fs.writeFileSync(entryPath, "module.exports = require('./_compiled/cloudfunctions/" + name + "/index.js')\n")
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-  const entry = JSON.parse(fs.readFileSync(path.join(root, name, 'package.json'), 'utf8'))
+  const entry = JSON.parse(fs.readFileSync(path.join(root, isWorker ? 'admin' : name, 'package.json'), 'utf8'))
+  if (isWorker) entry.name = worker
   entry.dependencies = manifest.dependencies
   entry.overrides = manifest.overrides
   fs.writeFileSync(path.join(target, 'package.json'), JSON.stringify(entry, null, 2) + '\n')
@@ -45,4 +54,4 @@ for (const name of ['auth', 'appointment', 'checkin', 'fitness', 'admin']) {
   lock.packages[''] = { name: entry.name, version: entry.version, dependencies: entry.dependencies }
   fs.writeFileSync(path.join(target, 'package-lock.json'), JSON.stringify(lock, null, 2) + '\n')
 }
-console.log('已生成 5 个独立云函数目录：cloudfunctions/dist/')
+console.log(`已生成 ${functions.length} 个独立云函数目录：cloudfunctions/dist/`)

@@ -1,0 +1,196 @@
+{
+  "description": "本地方案 B 发布计划，不是 CloudBase CLI/API 配置；不得直接提交云端",
+  "environmentId": "sports-project-dev-d0c0vbf2ec085",
+  "region": "ap-shanghai",
+  "database": {
+    "targetTenantType": "DEDICATED",
+    "cpu": 1,
+    "memoryGiB": 2,
+    "storageGB": 20,
+    "publicAccess": false,
+    "verifiedTenantType": "DEDICATED",
+    "verifiedInstanceId": "postgres-3wcf5w26",
+    "maxConnections": 2048,
+    "reservedConnections": 10,
+    "safeConnectionFraction": 0.7,
+    "runtimeEntry": "private-direct",
+    "migrationEntry": "private-direct",
+    "poolMax": 2,
+    "deploymentOverlapFactor": 2
+  },
+  "network": {
+    "vpcId": "vpc-i67z5qxy",
+    "subnetId": "subnet-67t75gsb",
+    "securityGroupId": null,
+    "platformPrivatePolicyId": null,
+    "databasePrivateHost": "172.17.0.12",
+    "databasePort": 5432,
+    "privateDnsVerified": false,
+    "authHttpsEgressVerified": true,
+    "tlsVerified": true,
+    "runtimeRoleVerified": true,
+    "migrationRunnerPrivateAccessVerified": true
+  },
+  "functions": [
+    {
+      "name": "auth",
+      "kind": "event",
+      "handler": "index.main",
+      "memoryMB": 256,
+      "timeoutSeconds": 30,
+      "maxInstances": 2,
+      "deploymentStatus": "Active",
+      "verifiedReservedMemoryMB": 0
+    },
+    {
+      "name": "appointment",
+      "kind": "event",
+      "handler": "index.main",
+      "memoryMB": 256,
+      "timeoutSeconds": 30,
+      "maxInstances": 3,
+      "deploymentStatus": "Active",
+      "verifiedReservedMemoryMB": 0
+    },
+    {
+      "name": "checkin",
+      "kind": "event",
+      "handler": "index.main",
+      "memoryMB": 256,
+      "timeoutSeconds": 30,
+      "maxInstances": 2,
+      "deploymentStatus": "Active",
+      "verifiedReservedMemoryMB": 0
+    },
+    {
+      "name": "fitness",
+      "kind": "event",
+      "handler": "index.main",
+      "memoryMB": 256,
+      "timeoutSeconds": 30,
+      "maxInstances": 2,
+      "deploymentStatus": "Active",
+      "verifiedReservedMemoryMB": 0
+    },
+    {
+      "name": "admin",
+      "kind": "event",
+      "handler": "index.main",
+      "memoryMB": 512,
+      "timeoutSeconds": 120,
+      "maxInstances": 1,
+      "deploymentStatus": "Active",
+      "verifiedReservedMemoryMB": 0
+    }
+  ],
+  "runtime": {
+    "nodeMinimumVersion": "20.19.0",
+    "cloudRuntimeId": "Nodejs20.19",
+    "supportedCloudRuntimeVerified": true,
+    "gatewayCorsOwner": "gateway",
+    "httpRoutes": [
+      "/auth",
+      "/appointment",
+      "/checkin",
+      "/fitness",
+      "/admin"
+    ],
+    "gatewayDomain": "sports-project-dev-d0c0vbf2ec085-1318275899.ap-shanghai.app.tcloudbase.com",
+    "webOrigin": "https://sports-project-dev-d0c0vbf2ec085-1318275899.tcloudbaseapp.com",
+    "schoolScope": "LSNU",
+    "wechatAppIdVerified": true
+  },
+  "cost": {
+    "monthlyPoints": 330000,
+    "databasePointsPerHour": 352,
+    "alertConsumedPercent": [
+      80,
+      90,
+      95
+    ],
+    "notificationTemplateId": null,
+    "notificationRecipientsConfirmed": true,
+    "costAlertCreatedAndTested": false,
+    "customThresholdAutomationConfigured": false,
+    "budgetReadOnlyChecker": "scripts/check-credit-budget.cjs",
+    "native90PercentWarningDocumented": true,
+    "native90PercentWarningDeliveryVerified": false
+  },
+  "monitoring": {
+    "appliedAndTested": true,
+    "postgresDataNamespace": "QCE/POSTGRES",
+    "postgresPolicyNamespace": "POSTGRESQL",
+    "postgresInstanceUid": 438266,
+    "metricsToDiscoverBeforeCreatingPolicies": [
+      "Connections",
+      "Cpu",
+      "MemoryRate",
+      "StorageRate",
+      "Deadlocks",
+      "LongWaiting"
+    ],
+    "connectionsWarningFraction": 0.7,
+    "connectionsCriticalFraction": 0.85,
+    "cpuWarningPercent": 80,
+    "storageWarningPercent": 80,
+    "functionChecks": [
+      "FunctionInvocation",
+      "FunctionError",
+      "FunctionTimeout",
+      "FunctionThrottle",
+      "FunctionDuration"
+    ],
+    "applicationErrorLogRequired": true,
+    "notificationTemplateId": "notice-w695cox4",
+    "validationScope": "configuration_readback_platform_trigger_and_application_log_query",
+    "metricPoliciesCreatedAndBound": true,
+    "metricPolicyCount": 7,
+    "applicationLogAlertConfigured": true,
+    "applicationLogAlarmId": "alarm-4515c11b-367d-4fad-b7c4-42e47b92820f",
+    "logServiceEnabled": true,
+    "logRetentionDays": 7,
+    "notificationTriggerVerified": true,
+    "notificationTerminalDeliveryConfirmed": false,
+    "connectionsWarningCount": 40,
+    "connectionsCriticalCount": 60
+  },
+  "approval": {
+    "databaseUpgradeOperator": "user-console",
+    "cloudWritesRequireUserConfirmation": true
+  },
+  "school": {
+    "name": "乐山师范学院",
+    "scope": "LSNU",
+    "officialWebsite": "https://www.lsnu.edu.cn/"
+  },
+  "deployment": {
+    "schoolScope": "LSNU",
+    "businessFunctionsCreated": true,
+    "runtimeConfigurationVerified": true,
+    "gatewayRoutesCreated": true,
+    "concurrencyLimitVerified": false,
+    "concurrencyErrorCode": "FailedOperation.UpdateFunctionConfiguration",
+    "concurrencyRequestId": "f59559bf-8615-48af-8425-75fba4474383",
+    "concurrencyStatus": "blocked-platform-api-before-public-booking",
+    "concurrencyGateStage": "production-go-live",
+    "gatewayIntegrationDefaultConcurrencyAllowed": true,
+    "gatewayRouteWritesApproved": true,
+    "defaultConcurrencyCheck": {
+      "date": "2026-11-28",
+      "functionsCallable": 5,
+      "unauthenticatedRequestsRejected": 5,
+      "businessRowsCreated": 0,
+      "authenticatedBusinessReadVerified": false
+    },
+    "gatewayHttpReadOnlySmokePassed": true,
+    "gatewayUnauthenticatedRejectionVerified": true,
+    "gatewayCorsVerified": true,
+    "gatewayHttpChecksPassed": 23,
+    "authenticatedBusinessReadVerified": false,
+    "supportRequestDocument": "docs/concurrency-support-request-2026-11-29.md",
+    "businessAdminInitialized": true,
+    "webHostingDeployed": true,
+    "studentNativeIntegrationVerified": true,
+    "physicalDeviceAcceptance": "not_performed_waived_by_user_2026-11-29"
+  }
+}

@@ -23,6 +23,7 @@ export interface TestSlot {
   statusText: string
   bookingDeadline: string
   checkInDeadline: string
+  backfill?: boolean
 }
 export interface Booking {
   id: string
@@ -35,6 +36,10 @@ export interface Booking {
   statusText: string
   credential: string
   notice: string
+  cancelReason?: 'timeout'
+  cancelRemaining?: number
+  startAt?: string
+  checkInDeadline?: string
   actions: { cancel: boolean; reschedule: boolean; abandon: boolean }
 }
 export interface TestItem {
@@ -49,7 +54,30 @@ export interface TestItem {
   status: 'measured' | 'missing' | 'exempt' | 'pending'
   statusText: string
 }
+/**
+ * 成绩的群体对照数据（可选）。
+ *
+ * 这些不是单次体测本身的内容，而是「跟同龄人比怎么样」，
+ * 由后端按批次统计后下发。没有时页面隐藏对应区块，不显示假数据。
+ */
+export interface ReportBaseline {
+  /** 同龄中位数，key 是项目 id（height/weight/bmi/vital/...） */
+  medians?: Record<string, number>
+  /** 排名百分位：数值表示「前百分之几」，越小越靠前 */
+  ranks?: {
+    class?: number
+    grade?: number
+    school?: number
+    city?: number
+    province?: number
+  }
+  /** 与上一次体测相比的总分变化，正数是进步 */
+  delta?: number
+}
+
 export interface FitnessReport {
+  source?: 'import' | 'exempt'
+  scoringVersion?: string
   sex?: 'male' | 'female'
   collegeYear?: 1 | 2 | 3 | 4
   id: string
@@ -60,6 +88,8 @@ export interface FitnessReport {
   grade: string
   updatedAt: string
   items: TestItem[]
+  /** 群体对照数据；后端未提供时页面自动隐藏相关区块 */
+  baseline?: ReportBaseline
 }
 export interface ResultQuery { academicYear?: string }
 export interface MutationContext { requestId: string }

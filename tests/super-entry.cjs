@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict')
+function page(file){let d;global.Component=v=>d=v;delete require.cache[require.resolve(file)];require(file);delete global.Component;const p={data:structuredClone(d.data),setData(v){Object.assign(this.data,v)}};for(const[k,v]of Object.entries(d.methods))p[k]=v.bind(p);return p}
+exports.run=async()=>{
+ const before=global.wx,clock=Date.now;let time=10000;const navigation=[];const storage=new Map();let roles=['administrator']
+ global.wx={navigateTo:v=>navigation.push(v),redirectTo:v=>navigation.push(v),switchTab:v=>navigation.push(v),showToast(){},getStorageSync:k=>storage.get(k),setStorageSync:(k,v)=>storage.set(k,v),removeStorageSync:k=>storage.delete(k),cloud:{callFunction:async({data})=>({result:{success:true,data:data.action==='login'?{uid:'test-super-entry',accessToken:'test-super-token',refreshToken:'test-super-refresh',expiresAt:time+3600000,roles,student:null}:null}})}}
+ try{
+  Date.now=()=>time;const p=page('../miniprogram/pages/login/login.ts');p.openSuperAdmin();p.openSuperAdmin();assert.equal(navigation.length,0);time+=1501;p.openSuperAdmin();assert.equal(navigation.length,0);p.openSuperAdmin();p.openSuperAdmin();assert.equal(navigation.length,1);assert(navigation[0].url.endsWith('role=super'));p.openSuperAdmin();assert.equal(navigation.length,1);navigation[0].complete();p.openSuperAdmin();p.onHide();p.openSuperAdmin();p.openSuperAdmin();assert.equal(navigation.length,1)
+  const login=page('../miniprogram/pages/account-login/account-login.ts');login.onLoad({role:'super'});assert.equal(login.data.roleName,'超级管理员');login.inputAccount({detail:{value:'test-super'}});login.inputPassword({detail:{value:'Test-only-password-123!'}});await login.submit();assert(login.data.error.includes('超级管理员权限'));assert.equal(storage.size,0)
+  roles=['administrator','super_administrator'];login.inputPassword({detail:{value:'Test-only-password-123!'}});await login.submit();assert.equal(login.data.error,'');assert.equal(login.data.password,'');assert.equal(navigation.at(-1).url,'/admin/pages/accounts/accounts');assert(storage.has('fitness-cloudbase-session-v1'))
+  const teacher=page('../miniprogram/pages/account-login/account-login.ts');teacher.onLoad({role:'admin'});teacher.inputAccount({detail:{value:'test-super'}});teacher.inputPassword({detail:{value:'Test-only-password-123!'}});const beforeNavigation=navigation.length;await teacher.submit();assert(teacher.data.error.includes('三击入口'));assert.equal(navigation.length,beforeNavigation);assert.equal(storage.size,0)
+  roles=['checkin_staff'];teacher.inputPassword({detail:{value:'Test-only-password-123!'}});await teacher.submit();assert.equal(teacher.data.error,'');assert.equal(navigation.at(-1).url,'/admin/pages/workbench/workbench')
+  const fs=require('node:fs'),path=require('node:path');const view=fs.readFileSync(path.join(__dirname,'../miniprogram/admin/pages/workbench/workbench.wxml'),'utf8');assert(!view.includes('bind:tap="accounts"'));assert(!view.includes('切换学生 / 教师视图'))
+  console.log('PASS 标题三击、计数重置、超管专属入口、普通教师登录和旧入口移除')
+ }finally{Date.now=clock;global.wx=before}
+}

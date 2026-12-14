@@ -1,0 +1,4 @@
+.messages-page{padding:28rpx}.message-summary{margin:12rpx 0 24rpx;color:#526672}.notice-detail{padding:36rpx}.notice-title{font-size:38rpx;font-weight:600;line-height:1.5;margin-bottom:20rpx}.notice-body{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:30rpx;line-height:1.9;margin-top:36rpx}.message-pager{margin-top:28rpx;color:#62717b;font-size:24rpx;flex-wrap:nowrap}
+.message-page-button{width:160rpx;flex-shrink:0}
+.message-page-info{flex:1;min-width:0;text-align:center;white-space:nowrap}
+.message-unread{display:flex;align-items:center;margin-left:16rpx}

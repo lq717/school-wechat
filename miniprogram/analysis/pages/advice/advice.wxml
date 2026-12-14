@@ -1,0 +1,46 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="advice-page">
+<page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
+<block wx:if="{{envelope}}">
+  <view class="advice-head">
+    <view class="heading-line"><text class="heading">{{statusTitle}}</text><t-tag variant="light" size="small">{{envelope.academicYear}}</t-tag></view>
+    <text class="summary">{{view.summary || statusNote}}</text>
+    <view class="meta">体测日期 {{envelope.reportDate}}</view>
+  </view>
+  <view wx:if="{{!view}}" class="status-section">
+    <t-cell wx:if="{{expectedText}}" title="预计生成时间" note="{{expectedText}}" bordered="{{false}}" />
+    <view class="status-actions"><t-button size="small" variant="outline" theme="primary" bind:tap="refresh">刷新状态</t-button></view>
+  </view>
+  <block wx:if="{{view}}">
+    <view class="section" wx:if="{{view.priorities.length}}">
+      <view class="section-title">重点提升</view>
+      <t-cell wx:for="{{view.priorities}}" wx:key="item" title="{{item.item}}" description="{{item.reason || item.gapText}}">
+        <view slot="note" class="priority-score"><text>{{item.score}} 分</text><t-tag size="small" variant="light" theme="{{item.score < 60 ? 'warning' : 'primary'}}">{{item.score < 60 ? '优先提升' : '继续巩固'}}</t-tag></view>
+      </t-cell>
+    </view>
+    <view class="notice" wx:elif="{{view.allGood}}">各项已达标，继续保持规律锻炼。</view>
+    <view class="section" wx:if="{{view.hasPlan}}">
+      <view class="section-title">四周训练计划<text class="stage">{{view.activeStage}}</text></view>
+      <t-tabs value="{{view.activeWeek}}" bind:change="switchWeek">
+        <t-tab-panel wx:for="{{view.weeks}}" wx:key="week" value="{{index}}" label="{{item.label}}" />
+      </t-tabs>
+      <view class="week-note" wx:if="{{view.activeNote}}">{{view.activeNote}}</view>
+      <t-collapse value="{{expanded}}" expand-mutex bind:change="changeExpanded">
+        <t-collapse-panel wx:for="{{view.activeDays}}" wx:key="day" value="{{index}}" header="第{{item.day}}次 · {{item.item}}" header-right-content="约{{item.minutes}}分钟">
+          <view class="training-detail">
+            <view wx:for="{{item.actions}}" wx:for-item="action" wx:key="*this" class="action">{{index + 1}}. {{action}}</view>
+            <text class="tip" wx:if="{{item.tip}}">要点：{{item.tip}}</text>
+            <text class="tip" wx:if="{{item.note}}">{{item.note}}</text>
+          </view>
+        </t-collapse-panel>
+      </t-collapse>
+    </view>
+    <view class="section" wx:if="{{view.hasPlan && envelope.planId}}"><view class="section-title">第 {{view.activeWeek+1}} 周执行记录</view><t-cell title="本周计划已完成"><t-switch slot="note" value="{{log.completed}}" disabled="{{logBusy || logLoading || !!logError}}" bind:change="changeCompleted"/></t-cell><t-textarea value="{{log.note}}" maxlength="1000" placeholder="记录本周锻炼次数、完成情况与感受" disabled="{{logBusy || logLoading}}" bind:change="changeLogNote"/><view wx:if="{{logError}}">{{logError}}<t-button size="small" variant="text" bind:tap="loadWeekLog">重新加载记录</t-button></view><t-button theme="primary" loading="{{logBusy}}" disabled="{{logLoading || !!logError}}" bind:tap="saveWeekLog">保存本周记录</t-button></view>
+    <view class="section" wx:if="{{view.note || view.disclaimer}}">
+      <t-collapse><t-collapse-panel value="notes" header="训练注意事项"><view class="training-detail"><text class="tip">{{view.note}}</text><text class="tip">{{view.disclaimer}}</text></view></t-collapse-panel></t-collapse>
+    </view>
+    <view class="generated" wx:if="{{generatedText}}">建议生成于 {{generatedText}}</view>
+  </block>
+</block>
+</page-state>
+</view>

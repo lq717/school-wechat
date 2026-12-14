@@ -1,0 +1,26 @@
+page { background: #f4f6f5; }
+.exempt-page { padding: 24rpx 24rpx calc(40rpx + env(safe-area-inset-bottom)); min-height: 100vh; box-sizing: border-box; }
+.intro { padding: 28rpx; background: #175348; border-radius: 20rpx; margin-bottom: 24rpx; }
+.intro-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16rpx; }
+.intro-title { font-size: 38rpx; font-weight: 600; color: #fff; }
+.intro-text { font-size: 26rpx; line-height: 1.8; color: #d7eae3; }
+.card { padding: 28rpx 24rpx; background: #fff; border-radius: 20rpx; margin-bottom: 24rpx; }
+.card-title { font-size: 32rpx; font-weight: 600; color: #203b36; margin-bottom: 20rpx; }
+.card-hint { font-size: 25rpx; line-height: 1.7; color: #6b7e76; margin-bottom: 20rpx; }
+.upload-actions { display: flex; gap: 20rpx; margin-top: 24rpx; flex-wrap: wrap; }
+.file-remove { font-size: 26rpx; color: #b74747; padding: 16rpx 0; }
+.status-cell { display: flex; align-items: center; gap: 12rpx; flex-wrap: wrap; justify-content: flex-end; }
+.submit-area { margin: 8rpx 0 32rpx; }
+.readonly-tip { display: flex; align-items: flex-start; gap: 12rpx; background: #e7f2ed; color: #175348; padding: 20rpx 24rpx; border-radius: 14rpx; font-size: 26rpx; line-height: 1.6; margin-bottom: 20rpx; }
+.service-tip { background: #fff4df; color: #8a601d; padding: 20rpx 24rpx; border-radius: 14rpx; font-size: 26rpx; line-height: 1.7; margin-bottom: 20rpx; }
+
+.application-record { padding:24rpx 0; border-bottom:1rpx solid #edf1ee; }
+.card-title + .application-record { padding-top:0; }
+.application-record:last-of-type { border-bottom:0; padding-bottom:0; }
+.application-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16rpx; }
+.application-name { flex:1; min-width:0; font-size:28rpx; line-height:1.5; font-weight:500; color:#203b36; }
+.application-heading t-tag { flex-shrink:0; }
+.application-meta { font-size:23rpx; line-height:1.6; color:#71847b; margin-top:12rpx; }
+.application-review { font-size:25rpx; line-height:1.6; color:#526e61; padding:16rpx; background:#f4f7f5; border-radius:8rpx; margin-top:16rpx; }
+.application-actions { display:flex; align-items:center; justify-content:space-between; gap:16rpx; padding-top:20rpx; margin-top:20rpx; border-top:1rpx solid #edf1ee; }
+.application-hint { font-size:24rpx; color:#71847b; }

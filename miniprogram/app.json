@@ -3,6 +3,9 @@
     "pages/login/login",
     "pages/account-login/account-login",
     "pages/index/index",
+    "pages/feedback/feedback",
+    "pages/messages/messages",
+    "pages/archives/archives",
     "pages/sessions/sessions",
     "pages/booking-confirm/booking-confirm",
     "pages/bookings/bookings",
@@ -11,7 +14,8 @@
     "pages/result-detail/result-detail",
     "pages/profile/profile",
     "pages/identity/identity",
-    "pages/guide/guide"
+    "pages/guide/guide",
+    "pages/exempt-application/exempt-application"
   ],
   "subPackages": [
     {
@@ -20,7 +24,15 @@
         "pages/workbench/workbench",
         "pages/bookings/bookings",
         "pages/checkin/checkin",
-        "pages/accounts/accounts"
+        "pages/accounts/accounts",
+        "pages/exempt-review/exempt-review"
+      ]
+    },
+    {
+      "root": "analysis",
+      "pages": [
+        "pages/analysis/analysis",
+        "pages/advice/advice"
       ]
     }
   ],

@@ -1,0 +1,115 @@
+const assert = require('node:assert/strict');
+function component(file) {
+  let definition;
+  global.Component = value => { definition = value; };
+  delete require.cache[require.resolve(file)]; require(file); delete global.Component;
+  const instance = {data:JSON.parse(JSON.stringify(definition.data || {})),setData(value){Object.assign(this.data,value);},observers:definition.observers};
+  for (const [key,fn] of Object.entries(definition.methods || {})) instance[key]=fn.bind(instance);
+  return instance;
+}
+exports.run = async () => {
+  const { dateAvailability, bookingPresentation } = require('../miniprogram/utils/booking-view.ts');
+  const { appointmentService } = require('../miniprogram/services/appointment.service.ts');
+  const { resultService } = require('../miniprogram/services/result.service.ts');
+  const { identityService } = require('../miniprogram/services/identity.service.ts');
+  const oldWx=global.wx, oldGetApp=global.getApp, oldPages=global.getCurrentPages;
+  const app={globalData:{}}; const navigated=[];
+  global.getApp=()=>app;
+  global.getCurrentPages=()=>[{route:'pages/sessions/sessions'}];
+  global.wx={...oldWx,navigateTo:input=>navigated.push(input.url),stopPullDownRefresh(){},showToast(){}};
+  const saved={slots:appointmentService.getSlots,bookings:appointmentService.getBookings,reports:resultService.getReports,student:identityService.getStudent};
+  try {
+    const loginPage=component('../miniprogram/pages/account-login/account-login.ts');
+    loginPage.togglePassword();assert.equal(loginPage.data.passwordVisible,false,'空密码不进入明文状态');
+    loginPage.inputPassword({detail:{value:'local-test-password'}});
+    assert.equal(loginPage.data.passwordVisible,false);
+    loginPage.togglePassword();assert.equal(loginPage.data.passwordVisible,true);
+    assert.equal(loginPage.data.password,'local-test-password');
+    loginPage.togglePassword();assert.equal(loginPage.data.passwordVisible,false);
+    loginPage.togglePassword();loginPage.onHide();assert.equal(loginPage.data.passwordVisible,false);
+    loginPage.togglePassword();loginPage.inputPassword({detail:{value:''}});
+    assert.equal(loginPage.data.passwordVisible,false,'清空后恢复密码遮挡');
+    loginPage.inputPassword({detail:{value:'new-local-password'}});
+    assert.equal(loginPage.data.passwordVisible,false,'重新输入默认遮挡');
+    const passwordTemplate=require('node:fs').readFileSync(require('node:path').resolve(__dirname,'../miniprogram/pages/account-login/account-login.wxml'),'utf8');
+    assert.match(passwordTemplate,/<view\s+wx:if="\{\{password.length > 0\}\}"\s+slot="suffix-icon"/,'仅有密码内容时渲染眼睛图标');
+    const slot=(await saved.slots.call(appointmentService)).find(row=>row.status==='open');
+    assert.equal(dateAvailability([{...slot,status:'full',remaining:0}])[slot.date].label,'约满');
+    assert.equal(dateAvailability([{...slot,status:'paused'}])[slot.date].label,'暂停');
+    assert.equal(dateAvailability([slot,{...slot,status:'paused'}])[slot.date].label,'可约');
+    assert.equal(dateAvailability([{...slot,status:'closed'}])[slot.date].label,'截止');
+    const calendar=component('../miniprogram/components/booking-calendar/booking-calendar.ts');const monthEvents=[];calendar.triggerEvent=(name,data)=>monthEvents.push({name,data});
+    calendar.properties={slots:[{...slot,date:'2026-11-23'},{...slot,date:'2026-12-01',status:'paused'}],selected:'2026-11-23'};
+    calendar.observers['slots,selected,months'].call(calendar,calendar.properties.slots,calendar.properties.selected);
+    assert(calendar.data.cells.some(day=>day.key==='2026-11-23' && day.label==='可约' && day.selected));
+    assert(Array.isArray(calendar.data.visibleCells) && calendar.data.visibleCells.length===7,'默认只展示所选日期所在周，为时段列表留出首屏空间');
+    assert(calendar.data.visibleCells.some(day=>day.key==='2026-11-23' && day.selected));
+    calendar.toggleExpanded();
+    assert.equal(calendar.data.visibleCells.length,calendar.data.cells.length,'展开后可以查看完整月份');
+    calendar.toggleExpanded();
+    assert.equal(calendar.data.nextDisabled,false); calendar.next();
+    assert.equal(calendar.data.month,'2026-12');assert.deepEqual(monthEvents.pop(),{name:'monthchange',data:{month:'2026-12'}});
+    assert(calendar.data.visibleCells.some(day=>day.key==='2026-12-01'),'切月后折叠视图定位到该月有场次的一周');
+    calendar.observers['slots,selected,months'].call(calendar,calendar.properties.slots,calendar.properties.selected);
+    assert.equal(calendar.data.month,'2026-12','余量刷新不应打断正在浏览的月份');
+    calendar.properties={slots:[],selected:'2026-12-01',months:{first:'2026-11',last:'2027-02'}};
+    calendar.observers['slots,selected,months'].call(calendar,[],calendar.properties.selected);
+    assert.equal(calendar.data.prevDisabled,false);assert.equal(calendar.data.nextDisabled,false,'空月份仍可翻向有排期的月份');
+    const booking={id:'active',slotId:slot.id,status:'reserved',actions:{reschedule:true,cancel:true,abandon:false}};
+    appointmentService.getBookings=async()=>[booking];
+    const sessions=component('../miniprogram/pages/sessions/sessions.ts');
+    await sessions.refresh();
+    const originalRefresh=sessions.refresh;let shown;
+    sessions.refresh=(...args)=>shown=originalRefresh(...args);
+    sessions.onShow();
+    try {
+      assert.equal(sessions.data.loading,false,'已有日期和时段时再次显示页面，不应切换整页 loading、卸载日历');
+      await shown;
+    } finally { sessions.onHide();sessions.refresh=originalRefresh; }
+    sessions.selectSlot({currentTarget:{dataset:{id:slot.id}}});
+    assert(navigated.pop().includes('booking-detail?id=active'),'已有预约应先查看详情');
+    let reads=0; appointmentService.getSlots=async()=>{reads++;return [slot];};
+    const selecting=sessions.selectCalendar({detail:{value:new Date(slot.date+'T00:00:00').getTime()}});
+    assert.equal(sessions.data.loading,false,'切换日期立即更新时段，后台请求不能隐藏日历和当前内容');
+    await selecting;
+    assert.equal(reads,1,'切换日期须重新读取');
+    await sessions.onPullDownRefresh(); assert.equal(reads,2);
+    const previousUpdate=sessions.data.updatedAt;
+    appointmentService.getSlots=async()=>{throw new Error('网络中断');};
+    await sessions.refresh(true); assert(sessions.data.slots.length); assert.equal(sessions.data.refreshError,'网络中断');assert.equal(sessions.data.updatedAt,previousUpdate);
+    app.globalData.bookingToChange='gone'; sessions.setData({bookingId:'gone'});
+    appointmentService.getSlots=async()=>[slot]; await sessions.refresh(); assert.equal(sessions.data.bookingId,'');
+    appointmentService.getSlots=async()=>[];
+    const emptySessions=component('../miniprogram/pages/sessions/sessions.ts');await emptySessions.refresh();
+    const refreshingEmpty=emptySessions.refresh(true);
+    assert.equal(emptySessions.data.loading,false,'已加载的空列表刷新也不应退回整页 loading');
+    await refreshingEmpty;
+    const reports=await saved.reports(); resultService.getReports=async()=>reports;
+    const results=component('../miniprogram/pages/results/results.ts'); await results.refresh();
+    await results.selectReport({detail:{value:'1'}}); const selectedId=results.data.selected.id;
+    resultService.getReports=async()=>[{...reports[0],id:'inserted'},...reports]; await results.refresh();
+    assert.equal(results.data.selected.id,selectedId);
+    const identity=component('../miniprogram/pages/identity/identity.ts'); identityService.getStudent=async()=>null; await identity.refresh(); assert.equal(identity.data.student,null); assert.equal(identity.data.error,'');
+    identityService.getStudent=async()=>{throw new Error('身份读取失败');};await identity.refresh();assert.equal(identity.data.error,'身份读取失败');
+    identityService.getStudent=saved.student;await identity.refresh();assert(identity.data.student);
+    const card=component('../miniprogram/components/score-report/score-report.ts');card.observers.report.call(card,reports.find(row=>row.id==='report-2025'));
+    assert(card.data.assessment.pendingSummary.includes('1项缺测'));
+    const tableRow=card.data.assessment.rows.find(row=>/^表\s*\d/.test(row.reason));assert(tableRow);
+    card.showStandard({currentTarget:{dataset:{id:tableRow.id}}});assert.equal(card.data.selectedNote,'');assert(card.data.selected.standards.length>0,'隐藏表号不改变评分分档');
+    card.data.assessment={rows:[{id:'missing',reason:'测量值缺失，请核实',standards:[]}]};card.showStandard({currentTarget:{dataset:{id:'missing'}}});assert.equal(card.data.selectedNote,'测量值缺失，请核实');
+    for(const status of ['cancelled','absent','withdrawn','completed','entered']) assert.equal(bookingPresentation({...booking,status}).usableCode,false);
+    assert(bookingPresentation({...booking,status:'checked_in'}).statusHint.includes('完成测试'));
+    const detail=component('../miniprogram/pages/booking-detail/booking-detail.ts');detail.setData({usableCode:true});detail.openCode();assert.equal(detail.data.codePopup,true);detail.closeCode();assert.equal(detail.data.codePopup,false);
+    const oldInterval=global.setInterval,oldClear=global.clearInterval;const cleared=[];
+    try {
+      let id=0;global.setInterval=()=>++id;global.clearInterval=value=>cleared.push(value);
+      const {startRefresh,stopRefresh}=require('../miniprogram/utils/page-refresh.ts');
+      const owner={};startRefresh(owner,()=>{});startRefresh(owner,()=>{});stopRefresh(owner);
+      assert.deepEqual(cleared,[1,2],'重复显示或隐藏必须清理刷新定时器');
+    } finally {global.setInterval=oldInterval;global.clearInterval=oldClear;}
+    console.log('PASS 八项体验优化：预约拦截、刷新、身份三态、总分原因、状态引导、记录ID、日历标记、凭证放大');
+  } finally {
+    appointmentService.getSlots=saved.slots;appointmentService.getBookings=saved.bookings;resultService.getReports=saved.reports;identityService.getStudent=saved.student;
+    global.wx=oldWx;global.getApp=oldGetApp;global.getCurrentPages=oldPages;
+  }
+};

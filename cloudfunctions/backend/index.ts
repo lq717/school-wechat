@@ -1,3 +1,7 @@
+import {acceptanceWorkflows} from './acceptance-workflows'
+import {automationApi} from './system-events'
+import {archivesApi} from './archives'
+import {runSystemTasks} from './system-scheduler'
 import type { ApiResult } from '../../shared/errors'
 import type { AppointmentCommand } from '../../shared/contracts'
 import { createAppointmentCore } from '../core/appointment'
@@ -7,11 +11,22 @@ import { createCrypto } from './crypto'
 import { createAuth } from './auth'
 import { createAdmin } from './admin'
 import {createImpersonation} from './impersonation'
+import { getPersonalAnalysis } from './analysis'
+import {getAdviceStatus} from './advice-status'
+import { getPeerComparison } from './peer-comparison'
 import {createQueryPages} from './query-pages'
+import {createExemptions} from './exemptions'
+import {createNotifications} from './notifications'
+import {accessLogPage,recordAccess} from './access-audit'
+import {systemAdministrator} from './models'
+import {createFeedback} from './feedback'
 import {checkinStaff} from './models'
+import type {Actor} from './models'
+import {randomUUID} from 'node:crypto'
+import {sessionEligibility} from './colleges'
 import {createSlotBrowser} from './slot-browser'
 import { envelope, object, uuid, academicYear, bad } from './validation'
-import { studentId, booking, bookingSelect, slot, sessionSelect, report, reportSelect } from './models'
+import { studentId, booking, bookingSelect, activeBookingFilter, slot, sessionSelect, report, reportSelect } from './models'
 import type { AuthProvider } from '../../shared/platform-auth'
 export interface BackendConfig { scope: string; credentialKey: string }
 export interface WechatIdentity { appId: string; openId: string }
@@ -20,14 +35,21 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
   const authProvider=provider||{login:unavailable,refresh:unavailable,verify:unavailable,logout:unavailable,
     ensureUser:unavailable,resetPassword:unavailable,getUser:unavailable}
   const crypto=createCrypto(config.credentialKey),auth=createAuth(pool,config.scope,authProvider),admin=createAdmin(pool,crypto.open)
+  const workflows=acceptanceWorkflows(pool)
   const core=createAppointmentCore(createPgBookingStore(pool,crypto),crypto.issuer)
   const impersonation=createImpersonation(pool,config.scope)
   const pages=createQueryPages(pool,crypto.open)
   const browseSlots=createSlotBrowser(pool,crypto.open)
-  return {
-    async dispatch(group:string,value:unknown,wechat?:WechatIdentity):Promise<ApiResult<unknown>>{
+  const exemptions=createExemptions(pool)
+  const notifications=createNotifications(pool)
+  const feedback=createFeedback(pool)
+  const automation=automationApi(pool),archives=archivesApi(pool)
+  const backend = {
+    async dispatch(group:string,value:unknown,wechat?:WechatIdentity,trace?:(actor:Actor,operation:string)=>void):Promise<ApiResult<unknown>>{
+      let auditActor:Actor|undefined, auditAction=''
       try{
         const {action,args,accessToken,impersonationId}=envelope(value)
+        auditAction=group+'.'+action
         if(impersonationId&&group==='auth'&&['login','refresh','logout','startImpersonation','endImpersonation'].includes(action))bad('身份操作不能携带代入上下文')
         let data:unknown
         if(group==='auth'&&action==='login'){
@@ -41,13 +63,30 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
           data=await auth.logout(accessToken)
         }else{
           const owner=await auth.resolve(accessToken)
+          auditActor=owner
+          trace?.(owner,auditAction)
           if(group==='auth'&&action==='startImpersonation')return {success:true,data:await impersonation.start(owner,args[0])}
           if(group==='auth'&&action==='endImpersonation')return {success:true,data:await impersonation.end(owner,args[0])}
           const actor=impersonationId?await impersonation.resolve(owner,impersonationId,group,action):owner
+          const accountActions=['getAccounts','provisionAccount','setAccountAccess','setAccountDisabled','resetPassword','linkAccount','getAccountStudentPage','getAccessLogPage']
+          if(group==='auth'&&accountActions.includes(action))systemAdministrator(actor)
+          if(actor.access?.level==='system'){
+            const allowed=group==='auth'&&[...accountActions,'getSession','getStudent','getAdminContact'].includes(action)||group==='admin'&&['getColleges','getAiSettings','saveAiSettings','testModelConnection','getAutomationSettings','saveAutomationSettings','getAutomationEventPage','runSystemChecks'].includes(action)
+            if(!allowed)throw new BusinessError('FORBIDDEN','系统管理员仅管理账号、模型配置和日志；业务数据请使用对应业务身份')
+          }
+          if(group==='admin'&&action==='runSystemChecks'){systemAdministrator(actor);return {success:true,data:await runSystemTasks(pool,config.scope)}}
+          if(group==='admin'&&['getAutomationSettings','saveAutomationSettings','getAutomationEventPage','getHealthAlertPage'].includes(action))return {success:true,data:await automation(actor,action,args[0])}
+          if(['admin','fitness'].includes(group)&&['getArchivePage','exportArchivePage','getArchiveDetail','getArchiveVersionPage','getArchiveChangePage','archiveAcademicYear'].includes(action))return {success:true,data:await archives(actor,action,args[0])}
+          if((group==='fitness'&&['getAdviceWeekLog','saveAdviceWeekLog'].includes(action))||(group==='admin'&&['getAlertFollowupPage','addAlertFollowup'].includes(action)))return {success:true,data:await workflows(actor,action,args[0])}
+          if(group==='auth'&&action==='getAccessLogPage')return {success:true,data:await accessLogPage(pool,actor,args[0])}
+          if(group==='auth'&&action==='getAccountStudentPage')return {success:true,data:await admin.dispatch(actor,'getStudentPage',args)}
+          if(group==='auth'&&['getFeedbackQuota','submitFeedback','getMyFeedbackPage','getMyFeedbackDetail','getFeedbackPage','getFeedbackDetail','handleFeedback'].includes(action))return {success:true,data:await feedback(actor,action,args)}
+          if(group==='auth'&&['getNotificationTargetPage','getMessage','getMessagePage','getNotificationPage','getNotificationReceipts','saveNotification','publishNotification'].includes(action))return {success:true,data:await notifications(actor,action,args)}
           if(group==='auth'){
             switch(action){
               case 'getStudent':data=await auth.getStudent(actor);break
-              case 'getSession':data={student:await auth.getStudent(actor),roles:actor.roles};break
+              case 'getSession':data={student:await auth.getStudent(actor),roles:actor.roles,access:actor.access};break
+              case 'setAccountAccess':data=await auth.setAccountAccess(actor,args[0]);break
               case 'provisionAccount':data=await auth.provision(actor,args[0]);break
               case 'resetPassword':data=await auth.resetPassword(actor,args[0],args[1]);break
               case 'linkAccount':data=await auth.linkAccount(actor,args[0]);break
@@ -59,18 +98,20 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
               default:bad('未知身份操作')
             }
           }else if(group==='admin'||group==='checkin'){
+            if(group==='admin'&&['getExemptionPage','getExemptionDetail','reviewExemption'].includes(action))return {success:true,data:await exemptions.dispatch(actor,action,args)}
             if(group==='admin'&&action==='getSessionOptionPage'){checkinStaff(actor);return {success:true,data:await pages.sessionOptions(args[0])}}
             if(group==='admin'&&action==='getWorkbenchPage'){checkinStaff(actor);return {success:true,data:await pages.workbench(args[0])}}
             if(group==='checkin'&&!['findCredential','changeBooking','getSessions','getBookingPage'].includes(action))bad('未知签到操作')
             data=await admin.dispatch(actor,action,args)
           }else if(group==='appointment'){
             const person=studentId(actor)
+            if(['getExemptRounds','submitExemption','withdrawExemption','getMyExemptions'].includes(action))return {success:true,data:await exemptions.dispatch(actor,action,args)}
             if(action==='getSlotBrowser')return {success:true,data:await browseSlots(person,args[0])}
             if(action==='getBookingPage')return {success:true,data:await pages.bookings(person,args[0])}
             if(['getSlots','getSlot'].includes(action)){
               const id=action==='getSlot'?uuid(args[0]):null
               data=await read(pool,async c=>{
-                const rows=(await c.query(sessionSelect+(id?' WHERE s.id=$1':" WHERE s.end_at >= (date_trunc('day',clock_timestamp() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai') ORDER BY s.start_at"),id?[id]:[])).rows
+                const rows=(await c.query(sessionSelect+(id?' WHERE s.id=$1 AND '+sessionEligibility('$2'):" WHERE s.end_at >= (date_trunc('day',clock_timestamp() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai') AND "+sessionEligibility('$1')+' ORDER BY s.start_at'),id?[id,person]:[person])).rows
                 const now=await dbNow(c),result=rows.map(x=>slot(x,now))
                 if(id&&!result.length)throw new BusinessError('NOT_FOUND','场次不存在')
                 return id?result[0]:result
@@ -80,7 +121,7 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
               const query=!id&&args[0]?object(args[0]):{},values:unknown[]=[person]
               let filter=' WHERE b.student_id=$1'
               if(id){values.push(id);filter+=' AND b.id=$2'}
-              else{if(query.status==='active')filter+=" AND b.status IN ('reserved','checked_in','entered') AND s.end_at>clock_timestamp()";if(query.slotId){values.push(uuid(query.slotId));filter+=' AND b.session_id=$'+values.length}}
+              else{if(query.status==='active')filter+=' AND '+activeBookingFilter+' AND s.end_at>statement_timestamp()';if(query.slotId){values.push(uuid(query.slotId));filter+=' AND b.session_id=$'+values.length}}
               data=await read(pool,async c=>{
                 const rows=(await c.query(bookingSelect+filter+' ORDER BY b.created_at DESC',values)).rows
                 const now=await dbNow(c),result=rows.map(x=>booking(x,now,crypto.open))
@@ -108,7 +149,7 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
               // 从核心结果的快照映射，重放旧 requestId 不会被当前预约状态改写。
               data=await read(pool,async c=>{
                 const s=(await c.query(sessionSelect+' WHERE s.id=$1',[result.booking.sessionId])).rows[0],b=result.booking
-                const dto=booking({...s,id:b.id,status:b.status,session_id:b.sessionId,credential_ciphertext:null},
+                const dto=booking({...s,id:b.id,status:b.status,session_id:b.sessionId,credential_ciphertext:null,backfill_at:b.backfillAt,cancel_reason:b.cancelReason},
                   b.updatedAt,crypto.open)
                 dto.credential=b.status==='reserved'?(result.credential||''):''
                 return dto
@@ -116,6 +157,9 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
             }
           }else if(group==='fitness'){
             const person=studentId(actor)
+            if(action==='getAdviceStatus')return {success:true,data:await getAdviceStatus(pool,person,uuid(args[0]))}
+            if(action==='getMyComparison')return {success:true,data:await getPeerComparison(pool,person,uuid(args[0]),args[1]||'grade',args[2]===undefined?1:args[2])}
+            if(action==='getMyAnalysis'||action==='getMyAdvice')return {success:true,data:await getPersonalAnalysis(pool,person,uuid(args[0]),action)}
             if(action==='getReportPage')return {success:true,data:await pages.reports(person,args[0])}
             if(!['getReports','getReport'].includes(action))bad('未知成绩操作')
             const id=action==='getReport'?uuid(args[0]):null
@@ -133,7 +177,26 @@ export function createBackend(pool:SqlPool,config:BackendConfig,provider?:AuthPr
           }else bad('未知云函数')
         }
         return {success:true,data}
-      }catch(error){return failure(error)}
+      }catch(error){
+        if(auditActor&&error instanceof BusinessError&&error.code==='FORBIDDEN'){
+          // 只记录可信身份与操作名；不记录密码、令牌、请求体或学生明细。
+          try { await read(pool,c=>c.query('INSERT INTO fitness.admin_events(id,actor_id,action) VALUES($1,$2,$3)',[randomUUID(),auditActor!.accountId,'access_denied:'+auditAction])) }
+          catch { return failure(new BusinessError('INTERNAL_ERROR','权限审计暂不可用，请稍后重试')) }
+        }
+        return failure(error)
+      }
+    },
+  }
+  return {
+    runScheduled:()=>runSystemTasks(pool,config.scope),
+    async dispatch(group:string,value:unknown,wechat?:WechatIdentity):Promise<ApiResult<unknown>>{
+      let actor:Actor|undefined,operation=''
+      const result=await backend.dispatch(group,value,wechat,(a,op)=>{actor=a;operation=op})
+      if(actor){
+        try{await recordAccess(pool,actor,operation,result)}
+        catch{console.error(JSON.stringify({event:'access_audit_failed',operation}))}
+      }
+      return result
     },
   }
 }

@@ -1,0 +1,20 @@
+.advice-page { min-height:100vh; box-sizing:border-box; background:#f4f6f8; padding:24rpx 24rpx calc(32rpx + env(safe-area-inset-bottom)); color:#24443c; }
+.advice-head { background:#18584d; color:#fff; padding:24rpx; border-radius:16rpx; margin-bottom:16rpx; }
+.heading-line { display:flex; align-items:center; justify-content:space-between; gap:16rpx; }
+.heading { font-size:32rpx; font-weight:600; }
+.summary { display:block; font-size:28rpx; line-height:1.6; margin-top:12rpx; }
+.meta { font-size:22rpx; color:#d4e8e1; margin-top:12rpx; }
+.section, .status-section { background:#fff; border-radius:16rpx; overflow:hidden; margin-bottom:16rpx; }
+.section-title { padding:24rpx 24rpx 8rpx; font-size:28rpx; font-weight:600; display:flex; justify-content:space-between; }
+.stage { font-size:24rpx; color:#168676; font-weight:400; }
+.priority-score { display:flex; align-items:center; gap:12rpx; font-size:26rpx; }
+.week-note { padding:16rpx 24rpx; color:#60786f; font-size:24rpx; line-height:1.5; background:#f0f7f4; }
+.training-detail { padding:16rpx 24rpx 24rpx; font-size:28rpx; line-height:1.65; }
+.action + .action { margin-top:8rpx; }
+.tip { display:block; color:#60786f; font-size:24rpx; margin-top:8rpx; }
+.status-actions { padding:20rpx 24rpx; display:flex; justify-content:flex-end; }
+.notice { padding:20rpx 24rpx; background:#e8f3ee; border-radius:16rpx; font-size:26rpx; margin-bottom:16rpx; }
+.generated { font-size:22rpx; color:#7c8e87; text-align:center; padding:8rpx 0; }
+t-cell { --td-cell-title-font:400 28rpx/1.5 sans-serif; --td-cell-description-font:400 24rpx/1.5 sans-serif; --td-cell-vertical-padding:20rpx; }
+t-collapse { --td-collapse-content-padding:0; --td-collapse-horizontal-padding:24rpx; --td-collapse-header-height:88rpx; --td-collapse-title-font:500 28rpx/1.5 sans-serif; --td-collapse-extra-font:400 24rpx/1.5 sans-serif; }
+t-tabs { --td-tab-item-active-color:#168676; --td-tab-track-color:#168676; }

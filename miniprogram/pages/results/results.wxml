@@ -1,9 +1,13 @@
 <impersonation-banner id="impersonation-banner" />
 <view class="results-page">
 <page-state loading="{{loading}}" error="{{error}}" empty="{{!reports.length}}" empty-text="暂无已发布体测成绩" bind:retry="refresh">
-<score-report report="{{selected}}">
+<score-report report="{{selected}}" compact>
   <view slot="context-action" class="record-switch" bind:tap="openRecordPicker" aria-role="button">切换记录 <t-icon name="chevron-down" size="26rpx" /></view>
 </score-report>
+<view class="entries" wx:if="{{selected.id}}">
+  <view class="entry"><t-button theme="primary" variant="text" icon="chart-bar" block custom-style="width:100%;margin:0;box-sizing:border-box;" bind:tap="goAnalysis">数据分析</t-button></view>
+  <view class="entry"><t-button theme="primary" variant="text" icon="flag" block custom-style="width:100%;margin:0;box-sizing:border-box;" bind:tap="goAdvice">提升建议</t-button></view>
+</view>
 <view class="updated-at">数据更新于 {{selected.updatedAt}}</view>
 </page-state><view wx:if="{{total>pageSize}}" class="row"><t-button size="small" disabled="{{loading || page<=1}}" bind:tap="previous">上一页记录</t-button><text>第 {{page}} 页</text><t-button size="small" disabled="{{loading || page*pageSize>=total}}" bind:tap="next">下一页记录</t-button></view>
 <t-picker visible="{{recordPickerVisible}}" value="{{[selected.id]}}" title="选择体测记录" item-height="56" visible-item-count="3" bind:confirm="confirmRecord" bind:cancel="closeRecordPicker" bind:close="closeRecordPicker"><t-picker-item options="{{recordOptions}}" /></t-picker>

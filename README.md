@@ -16,14 +16,14 @@
 
 ## 环境要求
 
-- Git、Node.js（建议使用当前 LTS 版本）和 npm
+- Git、Node.js 22.13 或以上版本和 npm（CI 使用 Node.js 22）
 - 微信开发者工具，用于打开、编译和预览小程序
 - 本地启动管理端只需安装项目依赖。连接真实业务还需要已配置的 CloudBase、云函数和数据库
 
 ## 获取代码
 
 ```powershell
-git clone https://github.com/liunor/school-wechat.git
+git clone https://github.com/lsnu-devlab/school-wechat.git
 cd school-wechat
 ```
 
@@ -62,10 +62,14 @@ npm run build --prefix cloudfunctions
 
 ## 协作流程
 
-开始修改前先同步代码，并从 `main` 创建独立分支：
+`main` 保存稳定版本，`develop` 用于日常集成。功能和修复从最新 `develop` 创建独立分支，完成后通过 PR 合回 `develop`；验收通过后，再由 `develop` 向 `main` 提交发布 PR。
+
+以下命令使用新克隆仓库默认的 GitHub 远端名 `origin`。已有工作目录若将 GitHub 命名为 `github`，将命令中的 `origin` 换成 `github`。
 
 ```powershell
-git pull
+git fetch origin --prune
+git switch develop
+git pull --ff-only origin develop
 git switch -c feat/简短主题
 ```
 
@@ -74,10 +78,12 @@ git switch -c feat/简短主题
 ```powershell
 git add <本次修改的文件>
 git commit -m "feat: 简述修改内容"
-git push -u github feat/简短主题
+git push -u origin feat/简短主题
 ```
 
 提交前运行与改动相关的检查。不要提交 `.env`、私钥、个人微信开发者配置、依赖目录或生成的构建文件。`.env.example` 可用于了解所需配置，真实值应通过安全渠道共享。
+
+两个共享分支均要求通过 CI、同步目标分支并获得协作者批准后才能合并。合并已完成的功能分支可以删除；保留 `main` 和 `develop`。CI 负责检查与测试，不会自动部署云环境，详见 [CI 说明](docs/ci.md)。
 
 ## 相关说明
 

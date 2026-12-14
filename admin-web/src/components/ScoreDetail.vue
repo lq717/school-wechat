@@ -16,15 +16,16 @@ const columns = [
 ]
 </script>
 <template>
-  <t-drawer
+  <t-dialog placement="center"
     :close-btn="true"
     :visible="visible"
     header="单项成绩核对"
-    size="660px"
+    width="min(900px, 94vw)"
     :footer="false"
     @close="$emit('update:visible', false)"
     ><template v-if="record && assessment"
-      ><div class="detail-grid">
+      ><t-alert v-if="assessment.recognitionText" theme="info" :message="assessment.recognitionText" />
+      <div class="detail-grid">
         <div>
           <label>学生</label>{{ record.student.name }} ·
           {{ record.student.studentNo }}
@@ -76,6 +77,6 @@ const columns = [
           assessment.bonusScore
         }}。按《国家学生体质健康标准（2014年修订）》大学组评分，缺测和待核分不补零。
       </p><slot /></template
-    ></t-drawer
+    ></t-dialog
   >
 </template>

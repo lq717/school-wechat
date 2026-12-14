@@ -1,4 +1,7 @@
 export const routes = {
+  archives:'/pages/archives/archives',
+  feedback:'/pages/feedback/feedback',
+  messages: '/pages/messages/messages',
   home: '/pages/index/index',
   sessions: '/pages/sessions/sessions',
   confirm: '/pages/booking-confirm/booking-confirm',
@@ -9,6 +12,9 @@ export const routes = {
   profile: '/pages/profile/profile',
   identity: '/pages/identity/identity',
   guide: '/pages/guide/guide',
+  analysis: '/analysis/pages/analysis/analysis',
+  advice: '/analysis/pages/advice/advice',
+  exempt: '/pages/exempt-application/exempt-application',
 }
 const tabs: string[] = [routes.home, routes.sessions, routes.results, routes.profile]
 // 每个 Tab 页拥有独立组件实例，显示时只同步该页的导航状态。

@@ -1,0 +1,3633 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "学生体质健康管理系统 · 云函数 HTTP 接口",
+    "version": "1.0.0",
+    "description": "由 `cloudfunctions/backend/index.ts` 的 dispatch 分支整理而来。\n\n**调用方式**：`POST /{function}`，body 为 `{action, args}`，header 带 `authorization: Bearer <accessToken>`。\n\n**信封约定**：成功 `{success:true,data}`；失败 `{success:false,error:{code,message}}`。HTTP 状态码恒为 200。\n\n**错误码**：`UNAUTHENTICATED`（未登录/令牌失效）、`FORBIDDEN`（无权限）、`NOT_FOUND`、`CONFLICT`（版本冲突/状态不允许）、`INVALID_ARGUMENT`、`BACKEND_NOT_CONFIGURED`。\n\n**版本号**：写操作多数要求传当前 `version`，不匹配返回 `CONFLICT`，用于乐观锁防并发覆盖。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8787",
+      "description": "本地 mock（E:\\C++\\mock-backend）"
+    },
+    {
+      "url": "https://<你的云函数域名>",
+      "description": "线上（部署后填）"
+    }
+  ],
+  "tags": [
+    {
+      "name": "身份与账号",
+      "description": "登录、令牌刷新、账号管理、代入查看"
+    },
+    {
+      "name": "管理端",
+      "description": "场次、预约、学生、成绩导入发布、复核改分、免测审核、轮次"
+    },
+    {
+      "name": "现场签到",
+      "description": "按凭证找人、签到/取消、场次与预约查询"
+    },
+    {
+      "name": "学生预约",
+      "description": "场次浏览、预约/改约/取消/退约、免测申请"
+    },
+    {
+      "name": "成绩与建议",
+      "description": "学生本人成绩、数据分析、运动建议"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "opaque"
+      }
+    },
+    "schemas": {
+      "ApiSuccess": {
+        "type": "object",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {}
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "required": [
+          "success",
+          "error"
+        ],
+        "properties": {
+          "success": {
+            "const": false
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "PageQuery": {
+        "type": "object",
+        "required": [
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "search": {
+            "type": "string"
+          }
+        }
+      },
+      "SimplePage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {}
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "AuthSession": {
+        "type": "object",
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "expiresAt",
+          "roles"
+        ],
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "integer"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "student": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SessionView": {
+        "type": "object",
+        "required": [
+          "roles"
+        ],
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "student": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Student"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "Student": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "studentNo"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "studentNo": {
+            "type": "string"
+          },
+          "college": {
+            "type": "string"
+          },
+          "className": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminStudent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Student"
+          }
+        ],
+        "properties": {
+          "sex": {
+            "enum": [
+              "male",
+              "female"
+            ]
+          },
+          "collegeYear": {
+            "enum": [
+              1,
+              2,
+              3,
+              4
+            ]
+          }
+        }
+      },
+      "BindingInput": {
+        "type": "object",
+        "required": [
+          "studentNo",
+          "name"
+        ],
+        "properties": {
+          "studentNo": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminContact": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "wechat": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "office": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "string"
+          }
+        }
+      },
+      "AccountPageQuery": {
+        "type": "object",
+        "required": [
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "search": {
+            "type": "string"
+          }
+        }
+      },
+      "SchoolAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "roles"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "uid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "studentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "studentNo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "studentName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AccountPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchoolAccount"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          }
+        }
+      },
+      "ProvisionInput": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "LinkAccountInput": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "uid",
+          "version"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "当前版本号（乐观锁）"
+          }
+        }
+      },
+      "ImpersonationView": {
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "roles"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "student": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": "integer"
+          }
+        }
+      },
+      "SessionInput": {
+        "type": "object",
+        "required": [
+          "title",
+          "date",
+          "startTime",
+          "endTime",
+          "location",
+          "capacity",
+          "state"
+        ],
+        "properties": {
+          "roundId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "paused",
+              "closed"
+            ]
+          },
+          "cancelUntil": {
+            "type": "string"
+          },
+          "bookingDeadline": {
+            "type": "string"
+          },
+          "checkInDeadline": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminSession": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SessionInput"
+          }
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "booked": {
+            "type": "integer"
+          },
+          "checkedIn": {
+            "type": "integer"
+          },
+          "entered": {
+            "type": "integer"
+          },
+          "completed": {
+            "type": "integer"
+          }
+        }
+      },
+      "SessionPageQuery": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageQuery"
+          }
+        ],
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          }
+        }
+      },
+      "SessionPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSession"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "AdminBooking": {
+        "type": "object",
+        "required": [
+          "id",
+          "sessionId",
+          "student",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "student": {
+            "$ref": "#/components/schemas/AdminStudent"
+          },
+          "credential": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "checkedInAt": {
+            "type": "string"
+          }
+        }
+      },
+      "BookingPageQuery": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageQuery"
+          }
+        ],
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "attendance": {
+            "enum": [
+              "all",
+              "pending",
+              "signed"
+            ]
+          }
+        }
+      },
+      "BookingPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBooking"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSession"
+            }
+          }
+        }
+      },
+      "MyReportPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FitnessReport"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          }
+        }
+      },
+      "MyBookingPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Booking"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          }
+        }
+      },
+      "TestSlot": {
+        "type": "object",
+        "required": [
+          "id",
+          "date",
+          "time",
+          "remaining",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "startAt": {
+            "type": "string"
+          },
+          "endAt": {
+            "type": "string"
+          },
+          "cancelUntil": {
+            "type": "string"
+          },
+          "roundId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "integer"
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "full",
+              "closed",
+              "paused"
+            ]
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "bookingDeadline": {
+            "type": "string"
+          },
+          "checkInDeadline": {
+            "type": "string"
+          }
+        }
+      },
+      "Booking": {
+        "type": "object",
+        "required": [
+          "id",
+          "slotId",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slotId": {
+            "type": "string"
+          },
+          "roundName": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "credential": {
+            "type": "string"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "object",
+            "properties": {
+              "cancel": {
+                "type": "boolean"
+              },
+              "reschedule": {
+                "type": "boolean"
+              },
+              "abandon": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "MutationContext": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "description": "幂等键，同一次操作重放不会重复扣减"
+          }
+        }
+      },
+      "BookingInput": {
+        "type": "object",
+        "required": [
+          "slotId",
+          "requestId"
+        ],
+        "properties": {
+          "slotId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "幂等键，同一次操作重放不会重复扣减"
+          }
+        }
+      },
+      "BookingChange": {
+        "type": "object",
+        "required": [
+          "slotId",
+          "bookingId",
+          "requestId"
+        ],
+        "properties": {
+          "slotId": {
+            "type": "string"
+          },
+          "bookingId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "幂等键，同一次操作重放不会重复扣减"
+          }
+        }
+      },
+      "StudentPageQuery": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageQuery"
+          }
+        ],
+        "properties": {
+          "college": {
+            "type": "string"
+          }
+        }
+      },
+      "StudentPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminStudent"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "colleges": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TestItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "measured",
+              "missing",
+              "exempt",
+              "pending"
+            ]
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "scoreSource": {
+            "enum": [
+              "school_review"
+            ]
+          },
+          "reviewReason": {
+            "type": "string"
+          },
+          "reviewBonus": {
+            "type": "number"
+          }
+        }
+      },
+      "FitnessReport": {
+        "type": "object",
+        "required": [
+          "id",
+          "grade",
+          "items"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "batch": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "totalScore": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "import",
+              "exempt"
+            ]
+          },
+          "scoringVersion": {
+            "type": "string"
+          },
+          "sex": {
+            "enum": [
+              "male",
+              "female"
+            ]
+          },
+          "collegeYear": {
+            "enum": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestItem"
+            }
+          }
+        }
+      },
+      "ResultRecord": {
+        "type": "object",
+        "required": [
+          "student",
+          "report"
+        ],
+        "properties": {
+          "student": {
+            "$ref": "#/components/schemas/AdminStudent"
+          },
+          "report": {
+            "$ref": "#/components/schemas/FitnessReport"
+          }
+        }
+      },
+      "ResultBatch": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "published",
+          "records"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultRecord"
+            }
+          },
+          "recordCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "BatchPageQuery": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageQuery"
+          }
+        ],
+        "properties": {
+          "published": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BatchPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultBatch"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "ImportMeta": {
+        "type": "object",
+        "required": [
+          "name",
+          "academicYear",
+          "date"
+        ],
+        "properties": {
+          "roundId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "ImportRow": {
+        "type": "object",
+        "required": [
+          "line",
+          "studentNo",
+          "name",
+          "errors"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer"
+          },
+          "studentNo": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResultRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ImportPreview": {
+        "type": "object",
+        "required": [
+          "token",
+          "rows",
+          "valid",
+          "invalid"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportRow"
+            }
+          },
+          "valid": {
+            "type": "integer"
+          },
+          "invalid": {
+            "type": "integer"
+          }
+        }
+      },
+      "ReportRevisionInput": {
+        "type": "object",
+        "required": [
+          "reportId",
+          "batchVersion",
+          "reason",
+          "items"
+        ],
+        "properties": {
+          "reportId": {
+            "type": "string"
+          },
+          "batchVersion": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "status"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "measured",
+                    "missing",
+                    "exempt",
+                    "pending"
+                  ]
+                },
+                "value": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "review": {
+                  "type": "object",
+                  "properties": {
+                    "score": {
+                      "type": "number"
+                    },
+                    "bonus": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ReportRevision": {
+        "type": "object",
+        "required": [
+          "id",
+          "reportId",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reportId": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string"
+          },
+          "before": {
+            "$ref": "#/components/schemas/FitnessReport"
+          },
+          "after": {
+            "$ref": "#/components/schemas/FitnessReport"
+          }
+        }
+      },
+      "Round": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "sequence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "sequence": {
+            "enum": [
+              1,
+              2
+            ]
+          }
+        }
+      },
+      "CleanupCounts": {
+        "type": "object",
+        "properties": {
+          "importJobs": {
+            "type": "integer"
+          },
+          "importRows": {
+            "type": "integer"
+          },
+          "idempotencyRequests": {
+            "type": "integer"
+          }
+        }
+      },
+      "Overview": {
+        "type": "object",
+        "required": [
+          "day",
+          "booked",
+          "signed",
+          "pending",
+          "pendingBatches"
+        ],
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "booked": {
+            "type": "integer"
+          },
+          "signed": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "pendingBatches": {
+            "type": "integer"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSession"
+            }
+          },
+          "colleges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ExemptRoundOption": {
+        "type": "object",
+        "required": [
+          "roundId",
+          "roundName"
+        ],
+        "properties": {
+          "roundId": {
+            "type": "string"
+          },
+          "roundName": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "sequence": {
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "grade": {
+            "type": "integer"
+          },
+          "hasReport": {
+            "type": "boolean"
+          },
+          "reviewWindowOpen": {
+            "type": "boolean"
+          },
+          "existingStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ExemptAttachment": {
+        "type": "object",
+        "required": [
+          "id",
+          "fileName",
+          "mime"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mime": {
+            "enum": [
+              "application/pdf",
+              "image/jpeg",
+              "image/png"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "pdf",
+              "image"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "ExemptApplication": {
+        "type": "object",
+        "required": [
+          "id",
+          "studentNo",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "studentId": {
+            "type": "string"
+          },
+          "studentNo": {
+            "type": "string"
+          },
+          "studentName": {
+            "type": "string"
+          },
+          "college": {
+            "type": "string"
+          },
+          "className": {
+            "type": "string"
+          },
+          "roundId": {
+            "type": "string"
+          },
+          "roundName": {
+            "type": "string"
+          },
+          "academicYear": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "enum": [
+              "injury",
+              "disability",
+              "physiological",
+              "other"
+            ]
+          },
+          "reasonText": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "pending_school",
+              "approved",
+              "rejected",
+              "withdrawn"
+            ]
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "reviewReason": {
+            "type": "string"
+          },
+          "collegeReviewReason": {
+            "type": "string"
+          },
+          "reviewerName": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submittedAt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExemptAttachment"
+            }
+          }
+        }
+      },
+      "ExemptPageQuery": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageQuery"
+          }
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "pending_school",
+              "approved",
+              "rejected",
+              "withdrawn",
+              "all"
+            ]
+          }
+        }
+      },
+      "ExemptPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "pendingTotal"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExemptApplication"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "pendingTotal": {
+            "type": "integer"
+          }
+        }
+      },
+      "ExemptSubmitInput": {
+        "type": "object",
+        "required": [
+          "roundId",
+          "reasonCode",
+          "reasonText",
+          "attachments"
+        ],
+        "properties": {
+          "roundId": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "enum": [
+              "injury",
+              "disability",
+              "physiological",
+              "other"
+            ]
+          },
+          "reasonText": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "previousApplicationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "本人最近一次被驳回的同轮次申请"
+          },
+          "retainedAttachmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ExemptWithdrawInput": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "当前版本号（乐观锁）"
+          }
+        }
+      },
+      "ExemptReviewInput": {
+        "type": "object",
+        "required": [
+          "id",
+          "approve",
+          "reason",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "approve": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "description": "当前版本号（乐观锁）"
+          }
+        }
+      },
+      "AnalysisItem": {
+        "type": "object",
+        "required": [
+          "name",
+          "status",
+          "score",
+          "tier"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "measured",
+              "missing",
+              "exempt",
+              "pending"
+            ]
+          },
+          "statusText": {
+            "type": "string"
+          },
+          "valueText": {
+            "type": "string"
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tier": {
+            "type": "string"
+          }
+        }
+      },
+      "DimensionScore": {
+        "type": "object",
+        "required": [
+          "name",
+          "mine"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "number"
+          },
+          "peer": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "HistoryPoint": {
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": "string"
+          }
+        }
+      },
+      "ItemTrend": {
+        "type": "object",
+        "required": [
+          "name",
+          "points"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryPoint"
+            }
+          }
+        }
+      },
+      "MyAnalysis": {
+        "type": "object",
+        "required": [
+          "date",
+          "grade",
+          "totalScore",
+          "dimensions",
+          "items",
+          "history",
+          "itemTrends"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "batch": {
+            "type": "string"
+          },
+          "sex": {
+            "enum": [
+              "男",
+              "女"
+            ]
+          },
+          "collegeYear": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "totalScore": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": "string"
+          },
+          "beatPercent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DimensionScore"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisItem"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryPoint"
+            }
+          },
+          "itemTrends": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemTrend"
+            }
+          }
+        }
+      },
+      "ShortItem": {
+        "type": "object",
+        "required": [
+          "item",
+          "score",
+          "severity"
+        ],
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "score": {
+            "type": "number"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "peerAvg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "PlanDay": {
+        "type": "object",
+        "required": [
+          "week",
+          "day",
+          "item",
+          "actions"
+        ],
+        "properties": {
+          "week": {
+            "type": "integer"
+          },
+          "day": {
+            "type": "integer"
+          },
+          "item": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer"
+          },
+          "setsAdd": {
+            "type": "integer"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tip": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "PlanWeek": {
+        "type": "object",
+        "required": [
+          "week",
+          "stage",
+          "days"
+        ],
+        "properties": {
+          "week": {
+            "type": "integer"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "stageNote": {
+            "type": "string"
+          },
+          "setsAdd": {
+            "type": "integer"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanDay"
+            }
+          }
+        }
+      },
+      "MyAdvice": {
+        "type": "object",
+        "required": [
+          "focus",
+          "shorts",
+          "weaks",
+          "weeks"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "ready",
+              "incomplete",
+              "exempt"
+            ]
+          },
+          "focus": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shorts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortItem"
+            }
+          },
+          "weaks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortItem"
+            }
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanWeek"
+            }
+          },
+          "note": {
+            "type": "string"
+          },
+          "disclaimer": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/auth": {
+      "post": {
+        "tags": [
+          "身份与账号"
+        ],
+        "summary": "身份与账号（14 个 action）",
+        "description": "登录、令牌刷新、账号管理、代入查看\n\n请求体 `action` 取值见 `x-actions`；`args` 是位置参数数组。\n\n响应统一为 `{success:true,data}` 或 `{success:false,error}`，**HTTP 状态码恒为 200**（鉴权失败也是 200，错误码在 body 里）。",
+        "operationId": "auth_dispatch",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "login",
+                      "refresh",
+                      "logout",
+                      "getSession",
+                      "getStudent",
+                      "bindStudent",
+                      "getAdminContact",
+                      "getAccounts",
+                      "provisionAccount",
+                      "resetPassword",
+                      "linkAccount",
+                      "setAccountDisabled",
+                      "startImpersonation",
+                      "endImpersonation"
+                    ]
+                  },
+                  "args": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "accessToken": {
+                    "type": "string"
+                  },
+                  "impersonationId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "统一信封（成功或业务错误都是 200）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-actions": [
+          {
+            "action": "login",
+            "summary": "账号密码登录。返回 accessToken / refreshToken / expiresAt / roles",
+            "role": "public",
+            "args": [
+              {
+                "type": "string",
+                "description": "登录账号"
+              },
+              {
+                "type": "string",
+                "description": "密码"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/AuthSession"
+            },
+            "sample": [
+              "admin",
+              "admin123"
+            ]
+          },
+          {
+            "action": "refresh",
+            "summary": "用 refreshToken 换新令牌",
+            "role": "public",
+            "args": [
+              {
+                "type": "string",
+                "description": "refreshToken"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/AuthSession"
+            },
+            "sample": [
+              "<refreshToken>"
+            ]
+          },
+          {
+            "action": "logout",
+            "summary": "使当前 accessToken 失效",
+            "role": "login",
+            "args": [],
+            "returns": {
+              "type": "null"
+            }
+          },
+          {
+            "action": "getSession",
+            "summary": "取当前身份：角色列表 + 绑定的学生",
+            "role": "login",
+            "args": [],
+            "returns": {
+              "$ref": "#/components/schemas/SessionView"
+            }
+          },
+          {
+            "action": "getStudent",
+            "summary": "取当前账号绑定的学生；未绑定报 NOT_FOUND",
+            "role": "student",
+            "args": [],
+            "returns": {
+              "$ref": "#/components/schemas/Student"
+            }
+          },
+          {
+            "action": "bindStudent",
+            "summary": "学生自助绑定。真实后端已禁用（FORBIDDEN），改由管理员关联",
+            "role": "student",
+            "args": [
+              {
+                "$ref": "#/components/schemas/BindingInput"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/Student"
+            },
+            "sample": [
+              {
+                "studentNo": "20260100",
+                "name": "王佳欣"
+              }
+            ]
+          },
+          {
+            "action": "getAdminContact",
+            "summary": "取体测中心联系方式（设置表 admin_contact）",
+            "role": "login",
+            "args": [],
+            "returns": {
+              "$ref": "#/components/schemas/AdminContact"
+            }
+          },
+          {
+            "action": "getAccounts",
+            "summary": "分页查账号列表",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/AccountPageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/AccountPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 20
+              }
+            ]
+          },
+          {
+            "action": "provisionAccount",
+            "summary": "新建账号（可带角色/绑定学生）",
+            "role": "super",
+            "args": [
+              {
+                "$ref": "#/components/schemas/ProvisionInput"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/SchoolAccount"
+            },
+            "sample": [
+              {
+                "username": "newstaff",
+                "password": "123456",
+                "role": "checkin_staff"
+              }
+            ]
+          },
+          {
+            "action": "resetPassword",
+            "summary": "重置某账号密码",
+            "role": "super",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "账号 id"
+              },
+              {
+                "type": "string",
+                "description": "新密码，至少 6 位"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/SchoolAccount"
+            },
+            "sample": [
+              "<accountId>",
+              "654321"
+            ]
+          },
+          {
+            "action": "linkAccount",
+            "summary": "把平台 uid 关联到账号（幂等，带版本号防并发）",
+            "role": "super",
+            "args": [
+              {
+                "$ref": "#/components/schemas/LinkAccountInput"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/SchoolAccount"
+            },
+            "sample": [
+              {
+                "accountId": "<accountId>",
+                "uid": "uid-1",
+                "version": 1
+              }
+            ]
+          },
+          {
+            "action": "setAccountDisabled",
+            "summary": "启用/停用账号",
+            "role": "super",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "账号 id"
+              },
+              {
+                "type": "boolean",
+                "description": "是否停用"
+              },
+              {
+                "type": "integer",
+                "description": "当前版本号（乐观锁）"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/SchoolAccount"
+            },
+            "sample": [
+              "<accountId>",
+              true,
+              1
+            ]
+          },
+          {
+            "action": "startImpersonation",
+            "summary": "超级管理员代入某账号查看",
+            "role": "super",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "目标账号 id"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ImpersonationView"
+            },
+            "sample": [
+              "<accountId>"
+            ]
+          },
+          {
+            "action": "endImpersonation",
+            "summary": "结束代入",
+            "role": "login",
+            "args": [
+              {
+                "type": "string",
+                "description": "代入 id"
+              }
+            ],
+            "returns": {
+              "type": "null"
+            },
+            "sample": [
+              "<impersonationId>"
+            ]
+          }
+        ]
+      }
+    },
+    "/admin": {
+      "post": {
+        "tags": [
+          "管理端"
+        ],
+        "summary": "管理端（29 个 action）",
+        "description": "场次、预约、学生、成绩导入发布、复核改分、免测审核、轮次\n\n请求体 `action` 取值见 `x-actions`；`args` 是位置参数数组。\n\n响应统一为 `{success:true,data}` 或 `{success:false,error}`，**HTTP 状态码恒为 200**（鉴权失败也是 200，错误码在 body 里）。",
+        "operationId": "admin_dispatch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "getOverview",
+                      "getSessions",
+                      "getSession",
+                      "saveSession",
+                      "setSessionState",
+                      "getSessionPage",
+                      "getBookings",
+                      "getBookingPage",
+                      "getStudents",
+                      "getStudentPage",
+                      "updateStudents",
+                      "importStudents",
+                      "getResultBatches",
+                      "getResultBatch",
+                      "getResultBatchPage",
+                      "setPublished",
+                      "previewImport",
+                      "confirmImport",
+                      "reviseReport",
+                      "getReportRevisions",
+                      "getRounds",
+                      "createRound",
+                      "cleanupExpired",
+                      "getSessionOptionPage",
+                      "getWorkbenchPage",
+                      "getExemptionPage",
+                      "getExemptionDetail",
+                      "reviewExemption",
+                      "setAdminContact"
+                    ]
+                  },
+                  "args": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "accessToken": {
+                    "type": "string"
+                  },
+                  "impersonationId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "统一信封（成功或业务错误都是 200）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-actions": [
+          {
+            "action": "getOverview",
+            "summary": "工作概览：当日预约/签到/待发布批次 + 场次列表 + 学院分布",
+            "role": "admin",
+            "args": [],
+            "returns": {
+              "$ref": "#/components/schemas/Overview"
+            }
+          },
+          {
+            "action": "getSessions",
+            "summary": "全部场次",
+            "role": "admin",
+            "args": [],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminSession"
+              }
+            }
+          },
+          {
+            "action": "getSession",
+            "summary": "单个场次",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "场次 id"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/AdminSession"
+            },
+            "sample": [
+              "<sessionId>"
+            ]
+          },
+          {
+            "action": "saveSession",
+            "summary": "新建或修改场次（带 id 为修改，需版本号）",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/SessionInput"
+              },
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "场次 id（新建时不传）"
+              },
+              {
+                "type": "integer",
+                "description": "版本号（修改时必传）"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/AdminSession"
+            },
+            "sample": [
+              {
+                "title": "契约测试场次",
+                "date": "2026-12-20",
+                "startTime": "09:00",
+                "endTime": "11:00",
+                "location": "测试场地",
+                "capacity": 50,
+                "state": "open",
+                "bookingDeadline": "2026-12-19",
+                "checkInDeadline": "2026-12-20"
+              }
+            ]
+          },
+          {
+            "action": "setSessionState",
+            "summary": "改场次状态 open/paused/closed",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "paused",
+                  "closed"
+                ]
+              },
+              {
+                "type": "integer",
+                "description": "当前版本号（乐观锁，不匹配返回 CONFLICT）"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/AdminSession"
+            },
+            "sample": [
+              "<sessionId>",
+              "paused",
+              1
+            ]
+          },
+          {
+            "action": "getSessionPage",
+            "summary": "分页查场次（可按状态/日期/关键词）",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/SessionPageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/SessionPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 10
+              }
+            ]
+          },
+          {
+            "action": "getBookings",
+            "summary": "预约记录列表（可按场次过滤）",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "场次 id（可选）"
+              }
+            ],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminBooking"
+              }
+            }
+          },
+          {
+            "action": "getBookingPage",
+            "summary": "分页查预约（可按场次/关键词/到场状态）",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/BookingPageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/BookingPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 10
+              }
+            ]
+          },
+          {
+            "action": "getStudents",
+            "summary": "全部学生",
+            "role": "admin",
+            "args": [],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminStudent"
+              }
+            }
+          },
+          {
+            "action": "getStudentPage",
+            "summary": "分页查学生（可按学院/关键词）",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/StudentPageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/StudentPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 10
+              }
+            ]
+          },
+          {
+            "action": "updateStudents",
+            "summary": "批量改学生的学院/班级",
+            "role": "admin",
+            "args": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "college": {
+                    "type": "string"
+                  },
+                  "className": {
+                    "type": "string"
+                  }
+                }
+              }
+            ],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminStudent"
+              }
+            },
+            "sample": [
+              [
+                "<studentId>"
+              ],
+              {
+                "college": "信息学院",
+                "className": "计科2401"
+              }
+            ]
+          },
+          {
+            "action": "importStudents",
+            "summary": "CSV 批量导入学生名单，返回新增条数",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "description": "CSV 文本，含表头"
+              }
+            ],
+            "returns": {
+              "type": "integer"
+            },
+            "sample": [
+              "学号,姓名\n20269901,新生甲"
+            ]
+          },
+          {
+            "action": "getResultBatches",
+            "summary": "全部成绩批次（含每条记录）",
+            "role": "admin",
+            "args": [],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ResultBatch"
+              }
+            }
+          },
+          {
+            "action": "getResultBatch",
+            "summary": "单个成绩批次",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ResultBatch"
+            },
+            "sample": [
+              "<batchId>"
+            ]
+          },
+          {
+            "action": "getResultBatchPage",
+            "summary": "分页查批次（可按发布状态）",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/BatchPageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/BatchPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 10
+              }
+            ]
+          },
+          {
+            "action": "setPublished",
+            "summary": "发布/取消发布成绩批次（学生端立即可见）",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer",
+                "description": "当前版本号（乐观锁）"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ResultBatch"
+            },
+            "sample": [
+              "<batchId>",
+              true,
+              1
+            ]
+          },
+          {
+            "action": "previewImport",
+            "summary": "预览成绩导入：逐行校验，返回 token 供确认",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "description": "CSV 文本"
+              },
+              {
+                "$ref": "#/components/schemas/ImportMeta"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ImportPreview"
+            },
+            "sample": [
+              "学号,姓名\n20260100,王佳欣",
+              {
+                "name": "5月体测",
+                "academicYear": "2026—2027",
+                "date": "2026-05-30",
+                "roundId": "<roundId>"
+              }
+            ]
+          },
+          {
+            "action": "confirmImport",
+            "summary": "确认导入预览结果，落库成批次",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "description": "previewImport 返回的 token"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ResultBatch"
+            },
+            "sample": [
+              "<importToken>"
+            ]
+          },
+          {
+            "action": "reviseReport",
+            "summary": "复核改分（写入 revisions 审计，批次版本 +1）",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/ReportRevisionInput"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ResultBatch"
+            },
+            "sample": [
+              {
+                "reportId": "<reportId>",
+                "batchVersion": 1,
+                "reason": "复核",
+                "items": [
+                  {
+                    "id": "sprint",
+                    "status": "measured",
+                    "value": 7.5,
+                    "review": {
+                      "score": 95,
+                      "bonus": 0
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "action": "getReportRevisions",
+            "summary": "某份成绩的复核历史",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "reportId"
+              }
+            ],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ReportRevision"
+              }
+            },
+            "sample": [
+              "<reportId>"
+            ]
+          },
+          {
+            "action": "getRounds",
+            "summary": "体测轮次列表",
+            "role": "admin",
+            "args": [],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Round"
+              }
+            }
+          },
+          {
+            "action": "createRound",
+            "summary": "新建轮次（sequence 只能是 1 或 2）",
+            "role": "admin",
+            "args": [
+              {
+                "type": "object",
+                "required": [
+                  "name",
+                  "sequence"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "academicYear": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2
+                    ]
+                  }
+                }
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/Round"
+            },
+            "sample": [
+              {
+                "name": "本学年第二次体测",
+                "academicYear": "2026—2027",
+                "sequence": 2
+              }
+            ]
+          },
+          {
+            "action": "cleanupExpired",
+            "summary": "清理过期的导入任务/幂等记录",
+            "role": "admin",
+            "args": [
+              {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "type": "integer"
+                  }
+                }
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/CleanupCounts"
+            },
+            "sample": [
+              {
+                "limit": 100
+              }
+            ]
+          },
+          {
+            "action": "getSessionOptionPage",
+            "summary": "签到员用的场次下拉（分页）",
+            "role": "staff",
+            "args": [
+              {
+                "$ref": "#/components/schemas/PageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/SimplePage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 20
+              }
+            ]
+          },
+          {
+            "action": "getWorkbenchPage",
+            "summary": "签到工作台分页（待签到名单）",
+            "role": "staff",
+            "args": [
+              {
+                "$ref": "#/components/schemas/BookingPageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/BookingPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 10
+              }
+            ]
+          },
+          {
+            "action": "getExemptionPage",
+            "summary": "免测申请分页（学院查看本院，学校查看已送审申请）",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/ExemptPageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ExemptPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 10,
+                "status": "pending"
+              }
+            ]
+          },
+          {
+            "action": "getExemptionDetail",
+            "summary": "免测申请详情（含附件临时链接）",
+            "role": "admin",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ExemptApplication"
+            },
+            "sample": [
+              "<applicationId>"
+            ]
+          },
+          {
+            "action": "reviewExemption",
+            "summary": "学院初审或学校复审（学校通过后该轮次记 60 分）",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/ExemptReviewInput"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ExemptApplication"
+            },
+            "sample": [
+              {
+                "id": "<applicationId>",
+                "approve": true,
+                "reason": "材料齐全",
+                "version": 1
+              }
+            ]
+          },
+          {
+            "action": "setAdminContact",
+            "summary": "写入体测中心联系方式",
+            "role": "admin",
+            "args": [
+              {
+                "$ref": "#/components/schemas/AdminContact"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/AdminContact"
+            },
+            "sample": [
+              {
+                "name": "王老师",
+                "phone": "0833-2270000",
+                "wechat": "lsnutice",
+                "email": "tice@example.edu.cn",
+                "office": "体育学院 203",
+                "hours": "工作日"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "/checkin": {
+      "post": {
+        "tags": [
+          "现场签到"
+        ],
+        "summary": "现场签到（4 个 action）",
+        "description": "按凭证找人、签到/取消、场次与预约查询\n\n请求体 `action` 取值见 `x-actions`；`args` 是位置参数数组。\n\n响应统一为 `{success:true,data}` 或 `{success:false,error}`，**HTTP 状态码恒为 200**（鉴权失败也是 200，错误码在 body 里）。",
+        "operationId": "checkin_dispatch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "findCredential",
+                      "changeBooking",
+                      "getSessions",
+                      "getBookingPage"
+                    ]
+                  },
+                  "args": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "accessToken": {
+                    "type": "string"
+                  },
+                  "impersonationId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "统一信封（成功或业务错误都是 200）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-actions": [
+          {
+            "action": "findCredential",
+            "summary": "按学号/凭证找人及其预约",
+            "role": "staff",
+            "args": [
+              {
+                "type": "string",
+                "description": "学号或凭证"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/AdminBooking"
+            },
+            "sample": [
+              "20260100"
+            ]
+          },
+          {
+            "action": "changeBooking",
+            "summary": "签到 / 取消预约",
+            "role": "staff",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "预约 id"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "checkin",
+                  "cancel"
+                ]
+              },
+              {
+                "type": "integer",
+                "description": "版本号"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/AdminBooking"
+            },
+            "sample": [
+              "<bookingId>",
+              "checkin",
+              1
+            ]
+          },
+          {
+            "action": "getSessions",
+            "summary": "签到员可见场次（同 admin/getSessions）",
+            "role": "staff",
+            "args": [],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminSession"
+              }
+            }
+          },
+          {
+            "action": "getBookingPage",
+            "summary": "签到员分页查预约（同 admin/getBookingPage）",
+            "role": "staff",
+            "args": [
+              {
+                "$ref": "#/components/schemas/BookingPageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/BookingPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 10
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "/appointment": {
+      "post": {
+        "tags": [
+          "学生预约"
+        ],
+        "summary": "学生预约（14 个 action）",
+        "description": "场次浏览、预约/改约/取消/退约、免测申请\n\n请求体 `action` 取值见 `x-actions`；`args` 是位置参数数组。\n\n响应统一为 `{success:true,data}` 或 `{success:false,error}`，**HTTP 状态码恒为 200**（鉴权失败也是 200，错误码在 body 里）。",
+        "operationId": "appointment_dispatch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "getSlots",
+                      "getSlot",
+                      "getSlotBrowser",
+                      "getBookings",
+                      "getBooking",
+                      "getBookingPage",
+                      "createBooking",
+                      "rescheduleBooking",
+                      "cancelBooking",
+                      "abandonBooking",
+                      "getExemptRounds",
+                      "getMyExemptions",
+                      "submitExemption",
+                      "withdrawExemption"
+                    ]
+                  },
+                  "args": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "accessToken": {
+                    "type": "string"
+                  },
+                  "impersonationId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "统一信封（成功或业务错误都是 200）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-actions": [
+          {
+            "action": "getSlots",
+            "summary": "可预约场次列表（只返回未结束的）",
+            "role": "student",
+            "args": [],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/TestSlot"
+              }
+            }
+          },
+          {
+            "action": "getSlot",
+            "summary": "单个场次详情",
+            "role": "student",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/TestSlot"
+            },
+            "sample": [
+              "<slotId>"
+            ]
+          },
+          {
+            "action": "getSlotBrowser",
+            "summary": "按日期浏览场次（学生端选场次用）",
+            "role": "student",
+            "args": [
+              {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "page": {
+                    "type": "integer"
+                  }
+                }
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/SimplePage"
+            },
+            "sample": [
+              {
+                "date": "2026-05-30",
+                "page": 1
+              }
+            ]
+          },
+          {
+            "action": "getBookings",
+            "summary": "我的预约（status=active 只看有效）",
+            "role": "student",
+            "args": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active"
+                    ]
+                  },
+                  "slotId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            ],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Booking"
+              }
+            }
+          },
+          {
+            "action": "getBooking",
+            "summary": "单条预约详情",
+            "role": "student",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/Booking"
+            },
+            "sample": [
+              "<bookingId>"
+            ]
+          },
+          {
+            "action": "getBookingPage",
+            "summary": "我的预约分页（学生口径，不是管理端结构）",
+            "role": "student",
+            "args": [
+              {
+                "$ref": "#/components/schemas/BookingPageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/MyBookingPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 10
+              }
+            ]
+          },
+          {
+            "action": "createBooking",
+            "summary": "预约场次（带 requestId 幂等）",
+            "role": "student",
+            "args": [
+              {
+                "$ref": "#/components/schemas/BookingInput"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/Booking"
+            },
+            "sample": [
+              {
+                "slotId": "<slotId>",
+                "requestId": "req-1"
+              }
+            ]
+          },
+          {
+            "action": "rescheduleBooking",
+            "summary": "改约到别的场次",
+            "role": "student",
+            "args": [
+              {
+                "$ref": "#/components/schemas/BookingChange"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/Booking"
+            },
+            "sample": [
+              {
+                "slotId": "<slotId>",
+                "bookingId": "<bookingId>",
+                "requestId": "req-2"
+              }
+            ]
+          },
+          {
+            "action": "cancelBooking",
+            "summary": "取消预约（学生主动）",
+            "role": "student",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "$ref": "#/components/schemas/MutationContext"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/Booking"
+            },
+            "sample": [
+              "<bookingId>",
+              {
+                "requestId": "req-3"
+              }
+            ]
+          },
+          {
+            "action": "abandonBooking",
+            "summary": "退约（计入缺考口径）",
+            "role": "student",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "$ref": "#/components/schemas/MutationContext"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/Booking"
+            },
+            "sample": [
+              "<bookingId>",
+              {
+                "requestId": "req-4"
+              }
+            ]
+          },
+          {
+            "action": "getExemptRounds",
+            "summary": "可申请免测的轮次（含是否已有成绩/申请）",
+            "role": "student",
+            "args": [],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ExemptRoundOption"
+              }
+            }
+          },
+          {
+            "action": "getMyExemptions",
+            "summary": "我的免测申请",
+            "role": "student",
+            "args": [],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ExemptApplication"
+              }
+            }
+          },
+          {
+            "action": "submitExemption",
+            "summary": "提交整次免测申请或修改被驳回的申请（可保留原附件）",
+            "role": "student",
+            "args": [
+              {
+                "$ref": "#/components/schemas/ExemptSubmitInput"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ExemptApplication"
+            },
+            "sample": [
+              {
+                "roundId": "<roundId>",
+                "reasonCode": "injury",
+                "reasonText": "膝关节损伤",
+                "attachments": [
+                  {
+                    "fileId": "cloud://a.pdf",
+                    "fileName": "诊断.pdf",
+                    "mime": "application/pdf",
+                    "sizeBytes": 1024
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "action": "withdrawExemption",
+            "summary": "撤回待学院审核的免测申请",
+            "role": "student",
+            "args": [
+              {
+                "$ref": "#/components/schemas/ExemptWithdrawInput"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/ExemptApplication"
+            },
+            "sample": [
+              {
+                "id": "<applicationId>",
+                "version": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "/fitness": {
+      "post": {
+        "tags": [
+          "成绩与建议"
+        ],
+        "summary": "成绩与建议（5 个 action）",
+        "description": "学生本人成绩、数据分析、运动建议\n\n请求体 `action` 取值见 `x-actions`；`args` 是位置参数数组。\n\n响应统一为 `{success:true,data}` 或 `{success:false,error}`，**HTTP 状态码恒为 200**（鉴权失败也是 200，错误码在 body 里）。",
+        "operationId": "fitness_dispatch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "getReports",
+                      "getReport",
+                      "getReportPage",
+                      "getMyAnalysis",
+                      "getMyAdvice"
+                    ]
+                  },
+                  "args": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "accessToken": {
+                    "type": "string"
+                  },
+                  "impersonationId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "统一信封（成功或业务错误都是 200）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-actions": [
+          {
+            "action": "getReports",
+            "summary": "我的成绩列表（可按学年过滤）",
+            "role": "student",
+            "args": [
+              {
+                "type": "object",
+                "properties": {
+                  "academicYear": {
+                    "type": "string"
+                  }
+                }
+              }
+            ],
+            "returns": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/FitnessReport"
+              }
+            }
+          },
+          {
+            "action": "getReport",
+            "summary": "单份成绩",
+            "role": "student",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "reportId"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/FitnessReport"
+            },
+            "sample": [
+              "<reportId>"
+            ]
+          },
+          {
+            "action": "getReportPage",
+            "summary": "我的成绩分页（学生查自己的，按日期倒序）",
+            "role": "student",
+            "args": [
+              {
+                "$ref": "#/components/schemas/PageQuery"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/MyReportPage"
+            },
+            "sample": [
+              {
+                "page": 1,
+                "pageSize": 20
+              }
+            ]
+          },
+          {
+            "action": "getMyAnalysis",
+            "summary": "我的数据分析：五维、同龄对照、项目趋势",
+            "role": "student",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "reportId"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/MyAnalysis"
+            },
+            "sample": [
+              "<reportId>"
+            ]
+          },
+          {
+            "action": "getMyAdvice",
+            "summary": "我的运动建议：短板、四周训练计划、动作库",
+            "role": "student",
+            "args": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "reportId"
+              }
+            ],
+            "returns": {
+              "$ref": "#/components/schemas/MyAdvice"
+            },
+            "sample": [
+              "<reportId>"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

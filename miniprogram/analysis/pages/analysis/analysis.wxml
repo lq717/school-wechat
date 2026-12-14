@@ -1,0 +1,57 @@
+<impersonation-banner id="impersonation-banner" />
+<view class="analysis-page">
+<page-state loading="{{loading}}" error="{{error}}" empty="{{noData}}" bind:retry="refresh">
+<block wx:if="{{view}}">
+  <view class="head">
+    <view class="head-left"><text class="head-total">{{view.totalScoreText}}</text><text class="head-unit">分</text><text class="head-grade">{{view.grade}}</text></view>
+    <text class="head-date">{{view.date}}</text>
+  </view>
+  <view class="scope-card">
+    <t-tabs value="{{scope}}" bind:change="switchScope">
+      <t-tab-panel value="grade" label="同年级对比" />
+      <t-tab-panel value="class" label="本班对比" />
+    </t-tabs>
+    <view class="scope-summary"><text>{{view.label}}均分 <text class="average">{{view.averageText}}</text></text><text>有效样本 {{view.sampleSize}} 人</text></view>
+    <view class="card-note">{{view.note}}</view>
+  </view>
+  <view class="card">
+    <view class="card-head"><text class="card-title">单项得分对比</text><text class="card-sub">满分 100 分</text></view>
+    <analysis-chart wx:if="{{view.items.length}}" option="{{view.comparisonOption}}" height="{{540}}" />
+    <view wx:else class="card-note">暂无单项成绩</view>
+    <view class="card-note">空缺表示暂无有效成绩或同学样本不足，不按 0 分计算。</view>
+  </view>
+  <view class="card" wx:if="{{view.hasDistribution}}">
+    <view class="card-head"><text class="card-title">{{view.label}}等级分布</text><text class="card-sub">同批次 · 同性别 · 同年级</text></view>
+    <analysis-chart option="{{view.distributionOption}}" height="{{440}}" />
+  </view>
+  <view class="card">
+    <view class="card-head"><text class="card-title">历次总分</text><text class="card-sub">含附加分 · 满分 120 分</text></view>
+    <score-trend history="{{view.history}}" variant="bar" />
+    <view class="history-pager" wx:if="{{view.historyPages > 1}}">
+      <t-button size="small" variant="outline" disabled="{{historyPage <= 1}}" bind:tap="previousHistory">较新记录</t-button>
+      <text>{{historyPage}} / {{view.historyPages}}</text>
+      <t-button size="small" variant="outline" disabled="{{historyPage >= view.historyPages}}" bind:tap="nextHistory">较早记录</t-button>
+    </view>
+    <view class="card-note">按测试日期排列，每页最多 20 次。虚线为 60 分及格线。</view>
+  </view>
+  <view class="card" wx:if="{{view.dimensions.length >= 3}}">
+    <view class="card-head"><text class="card-title">身体素质分布</text></view>
+    <dimension-radar dimensions="{{view.dimensions}}" peer-label="{{view.label}}均分" />
+    <view class="legend">
+      <view class="lg-item"><view class="lg-dot lg-dot--mine"></view><text class="lg-txt">我的分数</text></view>
+      <view class="lg-item" wx:if="{{view.hasPeerDimensions}}"><view class="lg-dot lg-dot--peer"></view><text class="lg-txt">{{view.label}}均分</text></view>
+    </view>
+    <view class="card-note">由对应单项得分生成，只用于查看强弱分布。</view>
+  </view>
+  <view class="card" wx:if="{{view.itemTrends.length}}">
+    <view class="card-head"><text class="card-title">单项进步轨迹</text><text class="card-sub">与总分使用同一页记录</text></view>
+    <t-tabs value="{{view.activeTrend}}" space-evenly="{{false}}" bind:change="switchTrend">
+      <t-tab-panel wx:for="{{view.itemTrends}}" wx:key="name" value="{{item.name}}" label="{{item.name}}" />
+    </t-tabs>
+    <score-trend history="{{view.activeTrendPoints}}" maximum="{{100}}" />
+    <view class="card-note">按单项得分对比历次表现；缺测处保留断点。</view>
+  </view>
+  <t-button theme="primary" block size="large" bind:tap="goAdvice">查看提升建议</t-button>
+</block>
+</page-state>
+</view>

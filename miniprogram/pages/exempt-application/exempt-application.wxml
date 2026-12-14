@@ -1,0 +1,71 @@
+<view class="exempt-page">
+  <page-state loading="{{loading}}" error="{{error}}" bind:retry="refresh">
+    <view wx:if="{{readOnly}}" class="readonly-tip"><t-icon name="info-circle" size="30rpx" /><text>正在代入查看，仅可浏览，不能上传或提交申请。</text></view>
+    <view wx:if="{{readNotice}}" class="service-tip">{{readNotice}}</view>
+    <view class="intro">
+      <view class="intro-heading"><view class="intro-title">免测申请</view><t-icon name="file-add" size="52rpx" color="#cce8df" /></view>
+      <view class="intro-text">因疾病或身体原因无法参加体测时，请提交申请和证明材料。学院初审通过后送学校复审。学校审核通过后，该轮体测按 60 分认定，成绩等级为及格。</view>
+    </view>
+
+    <view wx:if="{{previousApplicationId && !readOnly}}" class="card">
+      <view class="card-title">修改被驳回的申请</view>
+      <view class="card-hint">请根据审核意见修改说明或证明材料，再提交学院审核。</view>
+      <t-button size="small" variant="text" disabled="{{uploading || submitting}}" bind:tap="cancelRevision">退出修改</t-button>
+    </view>
+
+    <view class="card">
+      <view class="card-title">{{previousApplicationId ? '本次申请的体测轮次' : '可申请的体测轮次'}}</view>
+      <block wx:if="{{previousApplicationId}}">
+        <block wx:for="{{rounds}}" wx:key="roundId">
+          <view wx:if="{{item.roundId === roundId}}">{{item.roundName}} · {{item.academicYear}}</view>
+        </block>
+      </block>
+      <block wx:else>
+        <t-radio-group value="{{roundId}}" options="{{roundOptions}}" disabled="{{readOnly || submitting}}" direction="vertical" bind:change="selectRound" />
+        <view wx:for="{{rounds}}" wx:key="roundId" class="muted">{{item.roundName}}：{{item.windowText}}</view>
+        <t-empty wx:if="{{!rounds.length && !readNotice}}" description="当前没有可申请的体测轮次" />
+      </block>
+    </view>
+
+    <view class="card">
+      <view class="card-title">免测原因</view>
+      <t-radio-group value="{{reasonCode}}" options="{{reasonOptions}}" disabled="{{readOnly}}" direction="vertical" bind:change="selectReason" />
+      <t-textarea disabled="{{readOnly}}" value="{{reasonText}}" placeholder="请说明具体身体状况与无法参加体测的原因" maxlength="{{500}}" indicator bind:change="onReasonInput" />
+    </view>
+
+    <view class="card">
+      <view class="card-title">证明材料</view>
+      <view class="card-hint">最多 {{maxFiles}} 个，单个不超过 10MB，支持 PDF 与图片</view>
+      <t-upload theme="list" files="{{uploadFiles}}" add-btn="{{false}}" preview="{{false}}" remove-btn="{{!readOnly && !uploading && !submitting}}" bind:remove="removeFile" />
+      <view class="upload-actions" wx:if="{{!readOnly}}">
+        <t-button size="small" variant="outline" theme="primary" icon="image-add" loading="{{uploadKind === 'image'}}" disabled="{{uploading || submitting || files.length >= maxFiles}}" bind:tap="pickImage">上传图片</t-button>
+        <t-button size="small" variant="outline" theme="primary" icon="file-add" loading="{{uploadKind === 'pdf'}}" disabled="{{uploading || submitting || files.length >= maxFiles}}" bind:tap="pickPdf">上传 PDF</t-button>
+      </view>
+    </view>
+
+    <view class="submit-area"><t-button theme="primary" block disabled="{{readOnly || uploading || !rounds.length}}" loading="{{submitting}}" bind:tap="submit">{{readOnly ? '只读查看' : previousApplicationId ? '重新提交' : '提交申请'}}</t-button></view>
+
+    <view class="card">
+      <view class="card-title">我的申请</view>
+      <view wx:for="{{applications}}" wx:key="id" class="application-record">
+        <view class="application-heading">
+          <text class="application-name">{{item.roundName}}</text>
+          <t-tag size="small" variant="light" theme="{{item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'danger' : item.status === 'withdrawn' ? 'default' : 'warning'}}">{{item.statusText}}</t-tag>
+        </view>
+        <view class="application-meta">{{item.academicYear}} · 提交于 {{item.submittedText}}</view>
+        <view wx:if="{{item.collegeReviewReason}}" class="application-review">学院意见：{{item.collegeReviewReason}}</view>
+        <view wx:if="{{item.reviewReason}}" class="application-review">{{item.collegeReviewReason ? '学校意见' : '审核说明'}}：{{item.reviewReason}}</view>
+        <view wx:if="{{item.status === 'pending' && !readOnly}}" class="application-actions">
+          <text class="application-hint">学院审核中</text>
+          <t-button size="small" variant="outline" theme="default" disabled="{{withdrawing || submitting || uploading || loading}}" data-id="{{item.id}}" bind:tap="withdraw" custom-style="margin:0;">撤回申请</t-button>
+        </view>
+        <view wx:if="{{item.canRevise && !readOnly}}" class="application-actions">
+          <t-button size="small" variant="outline" theme="primary" disabled="{{withdrawing || submitting || uploading || loading}}" data-id="{{item.id}}" bind:tap="reviseApplication" custom-style="margin:0;">修改后重提</t-button>
+        </view>
+      </view>
+      <t-empty wx:if="{{!applications.length && !readNotice}}" description="暂无申请记录" />
+    </view>
+  </page-state>
+</view>
+
+<t-dialog visible="{{withdrawDialog}}" title="确认撤回免测申请？" content="{{withdrawTitle + '。撤回后该申请将停止审核；如仍需免测，请按当年体测通知规定，在申请期内重新提交。'}}" cancel-btn="{{ {content: '继续等待审核', disabled: withdrawing} }}" confirm-btn="{{ {content: '确认撤回', theme: 'danger', loading: withdrawing, disabled: withdrawing} }}" close-on-overlay-click="{{false}}" bind:confirm="confirmWithdraw" bind:cancel="closeWithdraw" />

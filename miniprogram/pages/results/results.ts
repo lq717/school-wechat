@@ -2,13 +2,27 @@ import {studentQueryService} from '../../services/student-query.service'
 import { loadResource, invalidateResource } from '../../utils/resource'
 import type { FitnessReport } from '../../models/fitness'
 import { resultService } from '../../services/result.service'
-import { syncTabBar } from '../../utils/navigation'
+import { syncTabBar, routes } from '../../utils/navigation'
 Component({
   data: { desiredReportId:'',pageVisible:true,page:1,total:0,pageSize:20,loading: true, error: '', recordPickerVisible: false, recordOptions: [] as {label:string;value:string}[], reports: [] as FitnessReport[], choices: [] as string[], selectedIndex: 0, selected: null as FitnessReport | null },
   methods: {
     onShow() { this.setData({pageVisible:true});syncTabBar(this); void this.refresh() },
     onHide() { this.setData({pageVisible:false});invalidateResource(this);this.closeRecordPicker() },
     onUnload() { this.setData({pageVisible:false});invalidateResource(this) },
+    goAnalysis() {
+      this.openReportPage(routes.analysis)
+    },
+    goAdvice() {
+      this.openReportPage(routes.advice)
+    },
+    openReportPage(route:string) {
+      const id = this.data.selected ? this.data.selected.id : ''
+      if (!id) { wx.showToast({title:'请先选择体测记录',icon:'none'});return }
+      wx.navigateTo({ url: route + '?reportId=' + encodeURIComponent(id), fail: error=>{
+        console.error('成绩详情入口跳转失败',route,error.errMsg)
+        wx.showToast({title:/limit|stack|层级/i.test(error.errMsg)?'页面层级已满，请返回后重试':'页面暂时无法打开，请重新编译后重试',icon:'none'})
+      } })
+    },
     openRecordPicker() { this.setData({recordPickerVisible:true}) },
     closeRecordPicker() { this.setData({recordPickerVisible:false}) },
     confirmRecord(event:WechatMiniprogram.CustomEvent<{value:string[]}>) {

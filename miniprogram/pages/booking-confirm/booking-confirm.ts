@@ -55,7 +55,7 @@ Component({
       if (unloadedPages.has(this)) return
       clearPendingRequest(['booking', this.data.id, this.data.bookingId])
       getApp<IAppOption>().globalData.bookingToChange = ''
-      wx.redirectTo({ url: routes.booking + '?id=' + encodeURIComponent(booking.id) })
+      wx.redirectTo({ url: routes.booking + '?id=' + encodeURIComponent(booking.id)+'&result=reserved' })
     },
   },
 })

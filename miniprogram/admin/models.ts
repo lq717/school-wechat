@@ -2,6 +2,9 @@ import type { BookingStatus, FitnessReport, Student } from '../models/fitness'
 
 export type SessionState = 'open' | 'paused' | 'closed'
 export interface SessionInput {
+  collegeIds?: string[]
+  collegeYears?: number[]
+  bookingOpenAt?: string | null
   roundId?: string
   title: string
   date: string
@@ -23,6 +26,7 @@ export interface AdminSession extends SessionInput {
   completed: number
 }
 export interface AdminStudent extends Student {
+  major?: string
   sex: 'male' | 'female'
   collegeYear: 1 | 2 | 3 | 4
 }
@@ -64,6 +68,7 @@ export interface ResultBatch {
   records: ResultRecord[]
 }
 export interface ImportMeta {
+  roundId: string
   name: string
   academicYear: string
   date: string

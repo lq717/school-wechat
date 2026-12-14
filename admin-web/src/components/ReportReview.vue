@@ -32,7 +32,7 @@ async function save(){
  <p v-if="batch?.published" class="muted">已发布成绩须先撤回，再修订。</p>
  <t-alert v-if="historyError" theme="error" :message="historyError"/>
  <article v-for="r in history" :key="r.id"><p>{{new Date(r.occurredAt).toLocaleString('zh-CN')}} · {{r.reason}}</p><p class="muted">总分 {{r.before.totalScore??'待评定'}} → {{r.after.totalScore??'待评定'}}；操作人 {{r.actorId}}</p></article>
- <t-dialog :visible="visible" header="修订成绩" :confirm-loading="busy" :close-on-overlay-click="false" @close="!busy&&(visible=false)" @confirm="save">
+ <t-dialog placement="center" :visible="visible" header="修订成绩" :confirm-loading="busy" :close-on-overlay-click="false" @close="!busy&&(visible=false)" @confirm="save">
  <t-alert v-if="actionError" theme="error" :message="actionError"/><t-form label-align="top">
  <t-form-item label="测试项目"><t-select v-model="form.id"><t-option v-for="i in record?.report.items" :key="i.id" :value="i.id" :label="i.name"/></t-select></t-form-item>
  <t-form-item label="测试状态"><t-select v-model="form.status"><t-option value="measured" label="已测量"/><t-option value="missing" label="缺测"/><t-option value="exempt" label="免测"/><t-option value="pending" label="待核分"/></t-select></t-form-item>
