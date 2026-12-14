@@ -54,4 +54,3 @@ export const reports: FitnessReport[] = [
       item('pullup','引体向上',11,'次'), item('run1000','1000米跑',255,'秒'),
     ] },
 ]
-

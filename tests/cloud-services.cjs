@@ -49,4 +49,3 @@ exports.run = async () => {
   }finally{backendConfig.cloudEnvId=originalEnv;global.wx=originalWx}
   console.log('PASS 平台令牌传递、并发刷新、过期处理、切换身份隔离与服务故障保留会话')
 }
-

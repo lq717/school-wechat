@@ -115,7 +115,7 @@ const requireFromMp = createRequire(path.join(MP, 'app.ts'))
 
 // 新版 cloud-client（12-07 之后）内置本地后端模式，不再需要 DEV_MOCK 补丁：
 // 打开开关 + 指向 mock，wx.request 就会打到 127.0.0.1:8787。
-{ 
+{
   const backend = requireFromMp(path.join(MP, 'config', 'backend.ts'))
   backend.backendConfig.useLocalInDevtools = true
   backend.backendConfig.localBaseUrl = 'http://127.0.0.1:8787'

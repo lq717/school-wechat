@@ -29,4 +29,3 @@ export const mockResultService: ResultService = {
   },
   async getReport(id) { return scored(find(reports, id)) },
 }
-

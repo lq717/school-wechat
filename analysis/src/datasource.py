@@ -658,4 +658,3 @@ def load_result(name, default=None):
 
 if __name__ == "__main__":
     __main_selfcheck()
-
