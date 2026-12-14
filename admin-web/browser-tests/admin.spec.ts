@@ -39,12 +39,52 @@ test.beforeEach(async ({ page, request }, testInfo) => {
 const scoreCsv =
   '学号,姓名,性别,年级,身高,体重,肺活量,50米跑,坐位体前屈,立定跳远,力量,耐力跑\r\n2026001001,陈同学,男,1,172,62,3800,7.8,12,230,12,245'
 
-test('学校端不展示免测审核且接口拒绝校级账号',async({page,request})=>{
- await expect(page.locator('.sidebar').getByText('免测审核',{exact:true})).toHaveCount(0)
+test('学校复审学院送审的免测申请，驳回后学生重新提交',async({page,request})=>{
  const base=`http://127.0.0.1:${process.env.TEST_SQL_PORT||'5190'}`
- const session=await(await request.post(base+'/auth',{data:{action:'login',args:['admin-test','private-test-password']}})).json()
- const result=await(await request.post(base+'/admin',{data:{action:'getExemptionPage',args:[{page:1,pageSize:20}],accessToken:session.data.accessToken}})).json()
- expect(result.success).toBe(false);expect(result.error.code).toBe('FORBIDDEN')
+ async function call(group:string,action:string,args:unknown[],accessToken?:string){
+  const response=await request.post(base+'/'+group,{data:{action,args,accessToken}})
+  const result=await response.json()
+  expect(result.success,JSON.stringify(result)).toBe(true)
+  return result.data
+ }
+ const school=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('fitness-cloudbase-session-v1')!).accessToken as string)
+ const system=(await call('auth','login',['system-test','System-test-123!'])).accessToken
+ const [person]=(await call('admin','getStudentPage',[{page:1,pageSize:1}],school)).items
+ const password='Browser-test-password-123!'
+ await call('auth','provisionAccount',[{username:'exempt-student',password,studentId:person.id}],system)
+ await call('auth','provisionAccount',[{username:'exempt-college',password,role:'college_administrator',college:person.college,permissions:[]}],system)
+ const student=(await call('auth','login',['exempt-student',password])).accessToken
+ const college=(await call('auth','login',['exempt-college',password])).accessToken
+ const today=new Date(Date.now()+8*3600000)
+ const year=today.getUTCFullYear()-(today.getUTCMonth()<8?1:0)
+ const round=await call('admin','createRound',[{name:'两级免测审核测试',academicYear:year+'—'+(year+1),sequence:1}],school)
+ const input={roundId:round.id,reasonCode:'injury',reasonText:'申请免测并提供诊断证明',attachments:[
+  {fileId:`cloud://test-env/exempt/${person.id}/proof.pdf`,fileName:'诊断.pdf',mime:'application/pdf',sizeBytes:1234},
+ ]}
+ const application=await call('appointment','submitExemption',[input],student)
+ expect((await call('admin','getExemptionPage',[{page:1,pageSize:20}],school)).total).toBe(0)
+ const forwarded=await call('admin','reviewExemption',[{id:application.id,version:application.version,approve:true,reason:'学院初审通过'}],college)
+ expect(forwarded.status).toBe('pending_school')
+
+ await page.goto('/#exemptions')
+ await expect(page.getByRole('heading',{name:'免测审核',exact:true})).toBeVisible()
+ const row=page.getByRole('row').filter({hasText:'两级免测审核测试'})
+ await expect(row).toContainText('待学校审核')
+ await row.getByRole('button',{name:'查看材料'}).click()
+ await expect(page.getByText('学院初审通过',{exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'驳回申请',exact:true}).click()
+ await page.getByPlaceholder('请填写审核结论说明，学生可查看此内容').fill('请补充诊断证明的有效期')
+ const reviewed=page.waitForResponse(response=>response.url().endsWith('/admin')&&response.request().postDataJSON()?.action==='reviewExemption')
+ await page.getByRole('button',{name:'确认驳回',exact:true}).click()
+ const result=await (await reviewed).json()
+ expect(result.success).toBe(true)
+ const [rejected]=await call('appointment','getMyExemptions',[],student)
+ expect(rejected.status).toBe('rejected')
+ expect(rejected.reviewReason).toBe('请补充诊断证明的有效期')
+ const revised=await call('appointment','submitExemption',[{...input,reasonText:'已补充诊断证明有效期',attachments:[],
+  previousApplicationId:rejected.id,retainedAttachmentIds:[rejected.attachments[0].id]}],student)
+ expect(revised.status).toBe('pending')
+ expect(revised.id).not.toBe(rejected.id)
 })
 
 test('真实统计四页签按需分页并导出已应用筛选的XLSX',async({page})=>{

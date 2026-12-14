@@ -1,7 +1,6 @@
 # 免测申请功能（exempt application）
 
-> 分支：`feat/exempt-application`　状态：已实现，待评审
-> 范围：学生整次体测免测申请、材料上传、教师双端审核、按 60 分生成成绩。
+范围包括学生整次体测免测申请、学院初审、学校复审和学校通过后的 60 分成绩认定。
 
 ## 1. 业务口径
 
@@ -19,8 +18,8 @@
 | 申请对象 | 某一次体测轮次（`test_rounds` 的一条），不是学年、不是成绩报告 |
 | 通过后成绩 | 报告级 `standard_score=60`、`bonus_score=0`、`total_score=60`、`grade='及格'`；逐项 `status='exempt'`、单项分 `NULL` |
 | 次数 | 大一大二每学年 1 次、大三每学年 2 次、**大四不安排体测**（不可申请） |
-| 审核人 | `administrator`（`checkin_staff` 只能查看，不能审批） |
-| 通知 | ① 站内角标（手机工作台待审数、管理端待审计数）② 微信订阅消息（待接入） |
+| 审核人 | 学院管理员初审本院申请，学校管理员复审学院送审的申请 |
+| 通知 | 学生在站内消息查看送审进度和审核结果，审核台显示本阶段待审数量 |
 
 ### 60 分为何落在报告级
 
@@ -47,22 +46,24 @@ CHECK ((status = 'measured') = (measured_value IS NOT NULL))
 
 ### 新增表
 
-- `exempt_applications`：申请主表，`(student_id, round_id)` 在 `pending/approved` 状态下唯一
+- `exempt_applications`：申请主表，`(student_id, round_id)` 在 `pending/pending_school/approved` 状态下唯一。保存学院送审意见和终审结论。
 - `exempt_attachments`：附件，保存云存储 `file_id`，不对外暴露
-- `exempt_events`：状态流转事件流（submit / withdraw / approve / reject）
+- `exempt_events`：记录提交、撤回、学院送审、终审通过和驳回
 
 申请与附件、事件均开启 RLS，仅 `fitness_runtime` 可读写。
 
 ## 3. 状态机
 
-```
-pending ──approve──→ approved（生成免测报告，取消该轮 reserved 预约）
-   │
-   ├──reject──→ rejected（学生可重新提交，复用同一 round）
-   └──withdraw─→ withdrawn（学生撤回，仅 pending 可撤）
+```text
+待学院审核 → 学院送审 → 待学校审核 → 学校通过 → 生成免测成绩、取消该轮未签到的预约
+待学院审核 → 学院驳回 → 学生修改后重新提交
+待学校审核 → 学校驳回 → 学生修改后重新提交
+待学院审核 → 学生撤回
 ```
 
-通过和驳回都**必须**填写 `review_reason`（数据库 CHECK 强制）。
+学院送审、学校审核和驳回均需填写审核意见。重提会创建一条新的学院待审记录，原申请保留在历史中。学生可保留本人原申请中的材料，也可删除或补充。学院驳回沿用申请截止时间，学校驳回后的重提可持续至该轮审核截止。
+
+本功能使用增量迁移 `0021_exemption_school_review`。已有待审申请继续由学院初审，已有终态记录保留原结论。部署时先应用迁移，再发布 `admin`、`appointment` 云函数、管理端和小程序。
 
 ## 4. 年级与次数规则
 
@@ -104,8 +105,8 @@ submitExemption → 服务端二次校验：fileID 的首两段必须为 exempt/
 
 ## 6. 审核事务（approve 分支）
 
-1. `administrator(actor)` 校验
-2. `SELECT ... FOR UPDATE` 锁申请行，校验 `version`；通过审核还锁学生行，与成绩导入和预约共用串行边界
+1. 校验学校管理员身份和学院已送审的状态。
+2. 依次锁定学生、申请并校验 `version`，与成绩导入和预约共用学生锁。
 3. 取学生 `sex` / `college_year`，缺任一报 `EXEMPT_PROFILE_INCOMPLETE`
 4. 原子复用/创建 `kind='exempt'` 批次（`published=true`，`published_by=审核人`，`round_id` 关联轮次）
 5. 插入 `fitness_reports`（`source='exempt'`，60/0/60，及格）；同批次同学籍已存在则报 `EXEMPT_REPORT_EXISTS`
@@ -124,9 +125,9 @@ submitExemption → 服务端二次校验：fileID 的首两段必须为 exempt/
 | `submitExemption` | 学生 | 同上 |
 | `withdrawExemption` | 学生 | 同上，仅本人 |
 | `getMyExemptions` | 学生 | 同上 |
-| `getExemptionPage` | 教师 | `administrator` |
-| `getExemptionDetail` | 教师 | `administrator` |
-| `reviewExemption` | 教师 | `administrator` |
+| `getExemptionPage` | 管理端 | 学院可查看本院，学校可查看已送审的申请 |
+| `getExemptionDetail` | 管理端 | 沿用对应阶段的数据范围 |
+| `reviewExemption` | 管理端 | 学院初审，学校终审 |
 
 ## 8. 页面
 
@@ -134,17 +135,16 @@ submitExemption → 服务端二次校验：fileID 的首两段必须为 exempt/
 | --- | --- | --- |
 | 学生 | `miniprogram/pages/exempt-application/` | 选轮次、填原因、上传材料、查看进度、撤回 |
 | 学生 | `miniprogram/pages/profile/profile.wxml` | 「我的」页新增入口 |
-| 教师（手机） | `miniprogram/admin/pages/exempt-review/` | 列表 + 详情 + 通过/驳回 |
-| 教师（手机） | `miniprogram/admin/pages/workbench/` | 工作台入口 + 待审核条数 |
-| 教师（电脑） | `admin-web/src/views/Exemptions.vue` | 表格 + 抽屉材料预览 + 审核弹窗 |
+| 学校管理员（手机） | `miniprogram/admin/pages/exempt-review/` | 学校复审列表、材料详情、通过或驳回 |
+| 学校管理员（手机） | `miniprogram/admin/pages/workbench/` | 免测复审入口 |
+| 学院和学校管理员（电脑） | `admin-web/src/views/Exemptions.vue` | 按审核阶段分页查看申请、材料和结论 |
 
 ## 9. 已知限制
 
-1. **微信订阅消息未接入**：`requestSubscribeMessage` 与云函数 `subscribeMessage.send` 需要小程序后台配置模板 ID，本次只实现站内角标（`pendingTotal`）。
+1. **通知渠道**：审核进度在站内消息展示，微信订阅消息待接入。
 2. **历史批次无 `round_id`**：升级前的 `result_batches` 记录 `round_id` 为空，不能自动判断所属轮次，须由管理员核实后补关联。新成绩导入必须选择所属轮次并校验学年；确认导入再次检查该轮次是否已认定免测。旧导入预览没有轮次时须重新预览。
 3. **附件大小由客户端上报**：服务端未对云存储对象做 stat 校验，理论上可绕过大小限制（仍受 MIME 与路径前缀约束）。
 4. **PDF 预览依赖 `wx.openDocument`**：需要在真机验证临时链接可下载。
-5. **未接入学院级数据隔离**：当前所有 `administrator` 都能看到全部申请；需求文档中的「学院管理员仅见本院」属于后续角色改造，不在本次范围。
 
 ## 10. 回归验证与复跑
 

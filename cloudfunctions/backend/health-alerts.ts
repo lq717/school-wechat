@@ -34,7 +34,7 @@ export async function detectHealthAlerts(c:SqlClient,actorId:string,person?:stri
   SELECT 'exempt:'||e.round_id::text||':'||s.college||':'||s.class_name,'exempt_cluster',e.academic_year_start,s.college,s.class_name,NULL::uuid,NULL::uuid,
    s.class_name||'免测申请集中','最近 '||cfg.exempt_days||' 天本班共有 '||count(DISTINCT e.student_id)||' 人申请免测，占当前班级人数 '||round(count(DISTINCT e.student_id)*100.0/nullif((SELECT count(*) FROM fitness.students x WHERE x.college=s.college AND x.class_name=s.class_name),0),1)||'%，请核查。'
   FROM fitness.exempt_applications e JOIN fitness.students s ON s.id=e.student_id CROSS JOIN cfg
-  WHERE $3::uuid IS NULL AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM fitness.students focus WHERE focus.id=$2 AND focus.college=s.college AND focus.class_name=s.class_name)) AND e.status IN ('pending','approved') AND s.class_name<>'' AND e.created_at>=clock_timestamp()-cfg.exempt_days*interval '1 day'
+  WHERE $3::uuid IS NULL AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM fitness.students focus WHERE focus.id=$2 AND focus.college=s.college AND focus.class_name=s.class_name)) AND e.status IN ('pending','pending_school','approved') AND s.class_name<>'' AND e.created_at>=clock_timestamp()-cfg.exempt_days*interval '1 day'
   GROUP BY e.round_id,e.academic_year_start,s.college,s.class_name,cfg.exempt_min,cfg.exempt_percent,cfg.exempt_days
   HAVING count(DISTINCT e.student_id)>=cfg.exempt_min AND count(DISTINCT e.student_id)*100.0>=cfg.exempt_percent*(SELECT count(*) FROM fitness.students x WHERE x.college=s.college AND x.class_name=s.class_name)
  ) SELECT * FROM candidates n WHERE NOT EXISTS(SELECT 1 FROM fitness.health_alerts h WHERE h.scope=$1 AND h.event_key=n.event_key)

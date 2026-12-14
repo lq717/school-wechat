@@ -1356,6 +1356,9 @@
           "hasReport": {
             "type": "boolean"
           },
+          "reviewWindowOpen": {
+            "type": "boolean"
+          },
           "existingStatus": {
             "type": [
               "string",
@@ -1448,6 +1451,7 @@
           "status": {
             "enum": [
               "pending",
+              "pending_school",
               "approved",
               "rejected",
               "withdrawn"
@@ -1457,6 +1461,9 @@
             "type": "string"
           },
           "reviewReason": {
+            "type": "string"
+          },
+          "collegeReviewReason": {
             "type": "string"
           },
           "reviewerName": {
@@ -1490,7 +1497,14 @@
         ],
         "properties": {
           "status": {
-            "type": "string"
+            "enum": [
+              "pending",
+              "pending_school",
+              "approved",
+              "rejected",
+              "withdrawn",
+              "all"
+            ]
           }
         }
       },
@@ -1549,6 +1563,18 @@
             "type": "array",
             "items": {
               "type": "object"
+            }
+          },
+          "previousApplicationId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "本人最近一次被驳回的同轮次申请"
+          },
+          "retainedAttachmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }
@@ -2850,7 +2876,7 @@
           },
           {
             "action": "getExemptionPage",
-            "summary": "免测申请分页（可按状态/关键词）",
+            "summary": "免测申请分页（学院查看本院，学校查看已送审申请）",
             "role": "admin",
             "args": [
               {
@@ -2887,7 +2913,7 @@
           },
           {
             "action": "reviewExemption",
-            "summary": "审核免测申请（通过后该轮次记 60 分/及格）",
+            "summary": "学院初审或学校复审（学校通过后该轮次记 60 分）",
             "role": "admin",
             "args": [
               {
@@ -3390,7 +3416,7 @@
           },
           {
             "action": "submitExemption",
-            "summary": "提交整次免测申请（必须带附件）",
+            "summary": "提交整次免测申请或修改被驳回的申请（可保留原附件）",
             "role": "student",
             "args": [
               {
@@ -3418,7 +3444,7 @@
           },
           {
             "action": "withdrawExemption",
-            "summary": "撤回待审核的免测申请",
+            "summary": "撤回待学院审核的免测申请",
             "role": "student",
             "args": [
               {

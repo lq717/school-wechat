@@ -108,3 +108,4 @@ COMMIT;
 
 \ir migrations/0019_acceptance_logic.sql
 \ir migrations/0020_booking_cancellation.sql
+\ir migrations/0021_exemption_school_review.sql

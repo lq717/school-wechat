@@ -153,12 +153,12 @@ add("admin", "getSessionOptionPage", "签到员用的场次下拉（分页）",
     [R("PageQuery")], R("SimplePage"), "staff", [{"page": 1, "pageSize": 20}])
 add("admin", "getWorkbenchPage", "签到工作台分页（待签到名单）",
     [R("BookingPageQuery")], R("BookingPage"), "staff", [{"page": 1, "pageSize": 10}])
-add("admin", "getExemptionPage", "免测申请分页（可按状态/关键词）",
+add("admin", "getExemptionPage", "免测申请分页（学院查看本院，学校查看已送审申请）",
     [R("ExemptPageQuery")], R("ExemptPage"), "admin",
     [{"page": 1, "pageSize": 10, "status": "pending"}])
 add("admin", "getExemptionDetail", "免测申请详情（含附件临时链接）",
     [S(format="uuid")], R("ExemptApplication"), "admin", ["<applicationId>"])
-add("admin", "reviewExemption", "审核免测申请（通过后该轮次记 60 分/及格）",
+add("admin", "reviewExemption", "学院初审或学校复审（学校通过后该轮次记 60 分）",
     [R("ExemptReviewInput")], R("ExemptApplication"), "admin",
     [{"id": "<applicationId>", "approve": True, "reason": "材料齐全", "version": 1}])
 add("admin", "setAdminContact", "写入体测中心联系方式",
@@ -210,12 +210,12 @@ add("appointment", "getExemptRounds", "可申请免测的轮次（含是否已�
     [], {"type": "array", "items": R("ExemptRoundOption")}, "student", [])
 add("appointment", "getMyExemptions", "我的免测申请",
     [], {"type": "array", "items": R("ExemptApplication")}, "student", [])
-add("appointment", "submitExemption", "提交整次免测申请（必须带附件）",
+add("appointment", "submitExemption", "提交整次免测申请或修改被驳回的申请（可保留原附件）",
     [R("ExemptSubmitInput")], R("ExemptApplication"), "student",
     [{"roundId": "<roundId>", "reasonCode": "injury", "reasonText": "膝关节损伤",
       "attachments": [{"fileId": "cloud://a.pdf", "fileName": "诊断.pdf",
                        "mime": "application/pdf", "sizeBytes": 1024}]}])
-add("appointment", "withdrawExemption", "撤回待审核的免测申请",
+add("appointment", "withdrawExemption", "撤回待学院审核的免测申请",
     [R("ExemptWithdrawInput")], R("ExemptApplication"), "student",
     [{"id": "<applicationId>", "version": 1}])
 
@@ -604,6 +604,7 @@ def schemas():
                 "roundId": string, "roundName": string, "academicYear": string,
                 "sequence": {"enum": [1, 2]}, "grade": {"type": "integer"},
                 "hasReport": {"type": "boolean"},
+                "reviewWindowOpen": {"type": "boolean"},
                 "existingStatus": {"type": ["string", "null"]},
             },
         },
@@ -624,8 +625,8 @@ def schemas():
                 "roundId": string, "roundName": string, "academicYear": string,
                 "reasonCode": {"enum": ["injury", "disability", "physiological", "other"]},
                 "reasonText": string,
-                "status": {"enum": ["pending", "approved", "rejected", "withdrawn"]},
-                "statusText": string, "reviewReason": string, "reviewerName": string,
+                "status": {"enum": ["pending", "pending_school", "approved", "rejected", "withdrawn"]},
+                "statusText": string, "reviewReason": string, "collegeReviewReason": string, "reviewerName": string,
                 "reviewedAt": {"type": ["string", "null"]}, "submittedAt": string,
                 "version": {"type": "integer"},
                 "attachments": {"type": "array",
@@ -634,7 +635,7 @@ def schemas():
         },
         "ExemptPageQuery": {
             "allOf": [{"$ref": "#/components/schemas/PageQuery"}],
-            "properties": {"status": string},
+            "properties": {"status": {"enum": ["pending", "pending_school", "approved", "rejected", "withdrawn", "all"]}},
         },
         "ExemptPage": {
             "type": "object", "required": ["items", "total", "pendingTotal"],
@@ -652,6 +653,8 @@ def schemas():
                 "reasonCode": {"enum": ["injury", "disability", "physiological", "other"]},
                 "reasonText": string,
                 "attachments": {"type": "array", "items": {"type": "object"}},
+                "previousApplicationId": S(format="uuid", description="本人最近一次被驳回的同轮次申请"),
+                "retainedAttachmentIds": {"type": "array", "items": S(format="uuid")},
             },
         },
         "ExemptWithdrawInput": {

@@ -30,6 +30,7 @@
         </view>
         <t-icon name="chevron-right" color="#9eabc0" />
       </view>
+      <t-button wx:if="{{canReviewExemptions}}" theme="primary" variant="outline" block custom-style="margin-top:24rpx;" bind:tap="exemptReview">免测复审</t-button>
       <view class="workbench-sessions">
         <view class="admin-section-heading">
           <view class="admin-heading-copy">

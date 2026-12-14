@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 exports.run=async()=>{
  const {exemptService}=require('../miniprogram/services/exempt.service.ts')
- const original=exemptService.withdrawExemption,oldWx=global.wx
+ const original=exemptService.withdrawExemption,originalSubmit=exemptService.submitExemption,oldWx=global.wx
  let definition,writes=0,refreshes=0
  const file=require.resolve('../miniprogram/pages/exempt-application/exempt-application.ts')
  delete require.cache[file];global.Component=value=>definition=value;require(file);delete global.Component
@@ -24,6 +24,20 @@ exports.run=async()=>{
   p=page();p.withdraw(event);await p.confirmWithdraw();assert.equal(p.data.withdrawing,false);assert.equal(p.data.withdrawDialog,true,'failure keeps retry/cancel available')
   exemptService.withdrawExemption=()=>new Promise(r=>finish=r)
   p=page();p.withdraw(event);const late=p.confirmWithdraw();p.onUnload();const before=JSON.stringify(p.data),count=refreshes;finish();await late;assert.equal(JSON.stringify(p.data),before);assert.equal(refreshes,count)
-  console.log('PASS 免测撤回：二次确认、取消、防重、状态与版本变化、只读、失败恢复及离页隔离')
- }finally{exemptService.withdrawExemption=original;global.wx=oldWx}
+  p=page()
+  p.data.rounds=[{roundId:'r',windowOpen:false,reviewWindowOpen:true}]
+  p.data.applications=[{id:'a',roundId:'r',status:'rejected',canRevise:true,reasonCode:'injury',reasonText:'原申请内容',
+    attachments:[{id:'proof',fileName:'材料.pdf',mime:'application/pdf',sizeBytes:512,kind:'pdf'}]}]
+  p.reviseApplication(event)
+  assert.equal(p.data.reasonText,'原申请内容')
+  assert.equal(p.data.uploadFiles[0].name,'材料.pdf')
+  p.onReasonInput({detail:{value:'更新后的申请说明'}})
+  let submitted
+  exemptService.submitExemption=async input=>{submitted=input}
+  await p.submit()
+  assert.deepEqual(submitted,{roundId:'r',reasonCode:'injury',reasonText:'更新后的申请说明',
+    attachments:[],previousApplicationId:'a',retainedAttachmentIds:['proof']})
+  assert.equal(p.data.previousApplicationId,'')
+  console.log('PASS 免测撤回和驳回后修改重提：保留原材料、确认、只读、防重及离页隔离')
+ }finally{exemptService.withdrawExemption=original;exemptService.submitExemption=originalSubmit;global.wx=oldWx}
 }
