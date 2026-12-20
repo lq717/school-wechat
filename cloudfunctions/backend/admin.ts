@@ -17,6 +17,7 @@ import {createColleges} from './colleges'
 import {statistics} from './statistics'
 import {testModelConnection} from './model-connection'
 import {getAiSettings,saveAiSettings} from './advice-settings'
+import {isBookingProjectCode,wholeSessionProject} from '../../shared/booking-projects'
 export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
   const colleges=createColleges(pool)
   const studentClasses=createStudentClasses(pool)
@@ -25,15 +26,18 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
   async function sessions(c:SqlClient,id?:string) {
     return (await c.query(sessionSelect+(id?' WHERE s.id=$1':' ORDER BY s.start_at DESC'),id?[id]:[])).rows.map(adminSession)
   }
-  async function bookingPage(c:SqlClient,input:unknown) {
+  async function bookingPage(c:SqlClient,input:unknown,scopeCollege?:string) {
     const q=object(input),page=integer(q.page,1,100000),pageSize=integer(q.pageSize,1,100)
+    if(scopeCollege&&q.college!==undefined&&q.college!==scopeCollege)throw new BusinessError('FORBIDDEN','只能查询本院预约记录')
     const sessionId=q.sessionId?uuid(q.sessionId):null,search=q.search?text(q.search,100):''
     const attendance=q.attendance||'all'
     if(!['all','pending','signed'].includes(String(attendance)))bad()
-    const filter=" FROM fitness.booking_lifecycle b JOIN fitness.students s ON s.id=b.student_id WHERE ($1::uuid IS NULL OR b.session_id=$1) AND ($2='' OR s.student_no ILIKE '%'||$2||'%' OR s.name ILIKE '%'||$2||'%' OR b.credential_hash=$4) AND ($3='all' OR ($3='pending' AND b.effective_status='reserved') OR ($3='signed' AND b.effective_status IN ('checked_in','entered','completed','withdrawn')))"
-    const params=[sessionId,search,attendance,hash(search)]
+    const itemCode=q.itemCode===undefined||q.itemCode===''?'all':text(q.itemCode,20)
+    if(itemCode!=='all'&&itemCode!==wholeSessionProject&&!isBookingProjectCode(itemCode))bad('项目筛选条件有误')
+    const filter=" FROM fitness.booking_lifecycle b JOIN fitness.students s ON s.id=b.student_id WHERE ($1::uuid IS NULL OR b.session_id=$1) AND ($2='' OR s.student_no ILIKE '%'||$2||'%' OR s.name ILIKE '%'||$2||'%' OR b.credential_hash=$4) AND ($3='all' OR ($3='pending' AND b.effective_status='reserved') OR ($3='signed' AND b.effective_status IN ('checked_in','entered','completed','withdrawn'))) AND ($5::text IS NULL OR ($5='"+wholeSessionProject+"' AND b.item_code IS NULL) OR ($5<>'"+wholeSessionProject+"' AND b.item_code=$5)) AND ($6::text IS NULL OR s.college=$6)"
+    const params=[sessionId,search,attendance,hash(search),itemCode==='all'?null:itemCode,scopeCollege||null]
     const total=Number((await c.query('SELECT count(*) AS n'+filter,params)).rows[0].n)
-    const rows=(await c.query('SELECT b.*'+filter+' ORDER BY b.created_at,b.id LIMIT $5 OFFSET $6',[...params,pageSize,(page-1)*pageSize])).rows
+    const rows=(await c.query('SELECT b.*'+filter+' ORDER BY b.created_at,b.id LIMIT $7 OFFSET $8',[...params,pageSize,(page-1)*pageSize])).rows
     const people=(await c.query('SELECT * FROM fitness.students WHERE id=ANY($1::uuid[])',[rows.map(r=>r.student_id)])).rows
     const items=[]
     for(const row of rows)items.push(await adminBooking(c,row,decrypt,people.find(p=>p.id===row.student_id)))
@@ -46,6 +50,12 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
       if(['getStudentScoreClassPage','getStudentScoreBatchPage','getStudentScorePage','getStudentScoreDetail','exportStudentScorePage'].includes(action))return scores(actor,action,args[0])
       if(action==='getStudentClassPage')return studentClasses(actor,args[0])
       if(actor.access?.level==='college'&&['getCollegeClassPage','getCollegeOverview','getStudentPage','getCollegeReportPage','exportCollegeReportPage'].includes(action))return collegeDispatch(actor,action,args)
+      if(actor.access?.level==='college'&&action==='getBookingPage')return read(pool,async c=>{
+        const college=requireCollege(actor,'students.view')
+        const result=await bookingPage(c,args[0],college)
+        await c.query('INSERT INTO fitness.admin_events(id,actor_id,action,target_id) VALUES($1,$2,$3,$2)',[randomUUID(),actor.accountId,'college_bookings_read'])
+        return result
+      })
       if(['getSessions','getSession','getBookings','getBookingPage','findCredential','changeBooking'].includes(action))checkinStaff(actor)
       else administrator(actor)
       switch(action){
