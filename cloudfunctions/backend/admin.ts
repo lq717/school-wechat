@@ -1,3 +1,4 @@
+import {emergencyCancellation,notifyCancelledBookings} from './emergency-cancellation'
 import {notifySessionOpen} from './system-scheduler'
 import {requireCollege} from './access'
 import { randomUUID } from 'node:crypto'
@@ -176,6 +177,8 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           await notifySessionOpen(c,id,actor.accountId)
           return (await sessions(c,id))[0]
         })
+        case 'previewEmergencyCancellation':
+        case 'confirmEmergencyCancellation':return transaction(pool,c=>emergencyCancellation(c,actor.accountId,args[0],action==='confirmEmergencyCancellation'))
         case 'setSessionState':return transaction(pool,async c=>{
           const id=uuid(args[0]),state=text(args[1],10),version=integer(args[2])
           if(!['open','paused','closed'].includes(state))bad()
@@ -226,6 +229,7 @@ export function createAdmin(pool:SqlPool,decrypt:(value:string)=>string) {
           const updated=(await c.query("UPDATE fitness.bookings SET status=$2,checked_in_at=CASE WHEN $2='checked_in' THEN $3::timestamptz ELSE NULL END,checked_in_by=CASE WHEN $2='checked_in' THEN $4::uuid ELSE NULL END,version=version+1,updated_at=$3 WHERE id=$1 RETURNING *",
             [id,operation==='checkin'?'checked_in':'cancelled',new Date(now),actor.accountId])).rows[0]
           await c.query('INSERT INTO fitness.booking_events(id,booking_id,actor_id,action,from_session_id,to_session_id) VALUES($1,$2,$3,$4,$5,$5)',[randomUUID(),id,actor.accountId,operation,row.session_id])
+          if(operation==='cancel')await notifyCancelledBookings(c,actor.accountId,[id],'学校已取消本次预约',false)
           return adminBooking(c,updated,decrypt)
         })
         case 'getStudents':return read(pool,async c=>(await c.query('SELECT * FROM fitness.students ORDER BY student_no')).rows.map(student))
