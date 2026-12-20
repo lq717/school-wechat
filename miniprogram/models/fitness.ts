@@ -36,6 +36,7 @@ export interface Booking {
   statusText: string
   credential: string
   notice: string
+  emergencyReason?: string
   cancelReason?: 'timeout'
   cancelRemaining?: number
   startAt?: string
@@ -114,4 +115,3 @@ export interface ResultService {
   getReports(query?: ResultQuery): Promise<FitnessReport[]>
   getReport(id: string): Promise<FitnessReport>
 }
-
