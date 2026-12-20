@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmergencyCancellation from '../components/EmergencyCancellation.vue'
 import RefreshButton from '../components/RefreshButton.vue'
 import { onDeactivated } from 'vue'
 onDeactivated(() => {
@@ -60,7 +61,9 @@ const form = reactive(initial())
 const filtered=computed(()=>data.value.items)
 const pagination=computed(()=>({current:current.value,pageSize:20,total:data.value.total,showPageSize:false}))
 function changePage(value:{current:number}){current.value=value.current;void refresh()}
+const selectedSessions=ref<string[]>([])
 const columns = [
+  {colKey:'row-select',type:'multiple' as const,width:48},
   { colKey:'scope',title:'适用学院 / 年级',width:230 },
   { colKey: 'title', title: '场次名称', width: 220 },
   { colKey: 'date', title: '日期 / 时段', width: 200 },
@@ -140,6 +143,7 @@ onActivated(()=>{void refresh();void refreshRounds();void refreshColleges()})
       <p class="subtitle">安排测试时间、地点和容量，统一维护开放状态</p>
     </div>
     <div class="heading-actions">
+      <EmergencyCancellation :sessions="filtered.filter(row=>selectedSessions.includes(row.id))" @done="selectedSessions=[];refresh()"/>
       <t-button variant="outline" @click="roundVisible=true;actionError=''">新建轮次</t-button>
       <t-button theme="primary" @click="open()">
         <template #icon><AddIcon /></template>新建场次
@@ -175,6 +179,7 @@ onActivated(()=>{void refresh();void refreshRounds();void refreshColleges()})
     </div>
     <div class="table-wrap">
       <t-table
+        v-model:selected-row-keys="selectedSessions"
         row-key="id"
         :data="filtered"
         :columns="columns"
